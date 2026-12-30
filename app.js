@@ -19,6 +19,18 @@ Object.assign(dictionary.fa,imageCopy.fa);
 Object.assign(dictionary.en,imageCopy.en);
 Object.assign(dictionary.fa,{rowActions:"عملیات",inQueue:"در صف تبدیل"});
 Object.assign(dictionary.en,{rowActions:"Actions",inQueue:"In conversion queue"});
+Object.assign(dictionary.fa,{
+ cancel:"انصراف",removeTitle:"فایل از صف حذف شود؟",
+ removeFromQueue:"حذف از صف",fileRemoved:"فایل از صف تبدیل حذف شد.",
+ clearTitle:"همهٔ خروجی‌ها پاک شوند؟",clearDetail:"اگر هنوز خروجی‌های این نشست را ذخیره نکرده‌ای، اول آن‌ها را دانلود کن.",
+ outputsCleared:"خروجی‌ها پاک شدند."
+});
+Object.assign(dictionary.en,{
+ cancel:"Cancel",removeTitle:"Remove this file from the queue?",
+ removeFromQueue:"Remove from queue",fileRemoved:"File removed from the conversion queue.",
+ clearTitle:"Clear all outputs?",clearDetail:"Download any outputs from this session that you want to keep.",
+ outputsCleared:"Outputs cleared."
+});
 Object.assign(dictionary.fa,{number:"ردیف",preview:"پیش‌نمایش",fileName:"فایل",size:"حجم",
  limits:"PDF، JPEG، PNG و WebP · حداکثر ۸ فایل و ۴۸ مگابایت",tooMany:"حداکثر ۸ فایل با مجموع ۴۸ مگابایت انتخاب کن."});
 Object.assign(dictionary.en,{number:"No.",preview:"Preview",fileName:"File",size:"Size",
@@ -60,9 +72,49 @@ const encode = (canvas,mime,quality=.85) => new Promise((resolve,reject)=>{
  canvas.toBlob(blob => blob?.type===mime ? resolve(blob) : reject(new Error("format")),mime,quality);
 });
 const supported = new Set(["jpg","png"]);
+const actionMarks={
+ merge:["pdf","M2.5 5h3l4 3h4m-11 3h3l4-3m1 3 3-3-3-3"],
+ split:["pdf","M2.5 8h3m0 0 4-4h4m-8 4 4 4h4m-2-10 2 2-2 2m0 4 2 2-2 2"],
+ raster:["pdf","M2.5 5h11v8h-11zm0 6 3-3 3 3 2-2 3 3m-3-5h.1"],
+ imagePdf:["pdf","M3 3h6l4 4v6H3zm6 0v4h4M5 11h6"],
+ resize:["image","M3 9V4h5m5 3v5H8m3-6 2-2m-5 5-3 3"],
+ compress:["image","M3 4l4 4-4 4m10-8-4 4 4 4M3 8h4m2 0h4"],
+ crop:["image","M5 3v8h8M3 5h8v8"],
+ orient:["image","M5 5a5 5 0 1 1-1 6M3 3v4h4"],
+ jpg:["jpeg","JPG"],png:["png","PNG"],webp:["webp","WEBP"],
+ tryPreview:["utility","M2 8s2.5-4 6-4 6 4 6 4-2.5 4-6 4-6-4-6-4zm7.5 0a1.5 1.5 0 1 0-3 0 1.5 1.5 0 0 0 3 0z"],
+ resetCrop:["utility","M3 3v4h4M3 7a5 5 0 1 1 1 5"],
+ save:["utility","M8 3v7m-3-3 3 3 3-3M3 12h10"],
+ zip:["utility","M6 3h2m0 2h2M6 7h2m0 2h2m0 2H6v2h4z"],
+ restore:["utility","M3 7h8m-5-3L3 7l3 3m5-3a2.5 2.5 0 0 1 0 5H8"],
+ inQueue:["utility","m4 8 2.5 2.5L12 5"]
+};
+function addActionMark(control,key){
+ const mark=actionMarks[key];
+ if(!mark)return;
+ const [tone,art]=mark;
+ const page=document.createElement("span");
+ page.className="action-mark mark-tone-"+tone;
+ page.setAttribute("aria-hidden","true");
+ if(mimes[key]){
+  page.dataset.stamp=art;
+  if(key==="webp")page.classList.add("wide-stamp");
+ }else{
+  const svgNS="http://www.w3.org/2000/svg";
+  const glyph=document.createElementNS(svgNS,"svg");
+  glyph.setAttribute("viewBox","0 0 16 16");
+  const outline=document.createElementNS(svgNS,"path");
+  outline.setAttribute("d",art);
+  glyph.append(outline);page.append(glyph);
+ }
+ control.classList.add("action-with-mark");
+ control.prepend(page);
+}
 function button(label,action){
  const el=document.createElement("button");
- el.type="button"; el.textContent=t(label); el.disabled=busy; el.onclick=action; return el;
+ el.type="button"; el.textContent=t(label); el.disabled=busy; el.onclick=action;
+ addActionMark(el,label);
+ return el;
 }
 function rowAction(key,item,action){
  const paths={up:"m5 12 7-7 7 7 M12 5v14",down:"m5 12 7 7 7-7 M12 19V5",
@@ -84,7 +136,45 @@ function invalidateArchive(){
 }
 function clearResults(){
  for(const result of results)URL.revokeObjectURL(result.url);
- results=[];invalidateArchive();render();
+ results=[];invalidateArchive();
+ currentStatus="outputsCleared";render();
+ $("choose").focus();
+}
+function confirmRemoval(trigger,{title,detail="",label,name="",commit}){
+ if(busy)return;
+ const dialog=$("removal-dialog");
+ if(dialog.open)return;
+ const description=detail?t(detail):"";
+ if(typeof dialog.showModal!=="function"){
+  if(window.confirm([t(title),name,description].filter(Boolean).join("\n")))commit();
+  return;
+ }
+ $("removal-title").textContent=t(title);
+ $("removal-name").textContent=name;
+ $("removal-name").hidden=!name;
+ $("removal-detail").textContent=description;
+ $("removal-confirm").textContent=t(label);
+ $("removal-cancel").onclick=()=>dialog.close();
+ const form=dialog.querySelector("form");
+ dialog.onclose=()=>{
+  if(!dialog.open)form.onsubmit=null;
+ };
+ form.onsubmit=event=>{
+  event.preventDefault();
+  dialog.close();
+  if(!busy)commit();
+ };
+ trigger.focus({preventScroll:true});
+ dialog.showModal();
+ $("removal-cancel").focus({preventScroll:true});
+}
+function removeFromQueue(item){
+ const index=files.indexOf(item);
+ if(index<0)return;
+ files.splice(index,1);
+ currentStatus="fileRemoved";render();
+ const adjacent=$("file-rows").rows[Math.min(index,files.length-1)];
+ (adjacent?.querySelector(".action-remove")||$("choose")).focus();
 }
 function formatName(type){return type==="jpg"?"JPEG":type.toUpperCase();}
 function labelControl(key,control){
@@ -163,7 +253,12 @@ function fileRow(item,index){
   const up=rowAction("up",item,()=>moveFile(index,-1)),down=rowAction("down",item,()=>moveFile(index,1));
   up.disabled=busy||index===0;down.disabled=busy||index===files.length-1;actions.append(up,down);
  }
- actions.append(rowAction("remove",item,()=>{files.splice(index,1);currentStatus="";render();}));
+ const remove=rowAction("remove",item,event=>confirmRemoval(event.currentTarget,{
+  title:"removeTitle",label:"removeFromQueue",name:item.file.name,
+  commit:()=>removeFromQueue(item)
+ }));
+ remove.setAttribute("aria-haspopup","dialog");
+ actions.append(remove);
  return row;
 }
 function toolSettings(panel){
@@ -224,8 +319,10 @@ function drawer(){
  if(run.disabled&&!busy){const hint=document.createElement("small");hint.textContent=t("toolHint");footer.append(hint);}
  footer.append(run);
 }
-function downloadLink(url,name,label){
- const link=document.createElement("a");link.href=url;link.download=name;link.textContent=label;return link;
+function downloadLink(url,name,key){
+ const link=document.createElement("a");link.href=url;link.download=name;link.textContent=t(key);
+ addActionMark(link,key);
+ return link;
 }
 function renderResults(){
  $("completed").hidden=!results.length;
@@ -246,19 +343,24 @@ function renderResults(){
    const queued=files.some(item=>item.file===entry.file);
    const reuse=button(queued?"inQueue":"restore",()=>restore(entry));
    reuse.disabled=busy||queued;
-   row.append(details,downloadLink(entry.url,entry.file.name,t("save")),reuse);
+   row.append(details,downloadLink(entry.url,entry.file.name,"save"),reuse);
    section.append(row);
   }
   if(group.length>1){
    if(archiveUrl&&archiveUrl.batch===id){
-    const link=downloadLink(archiveUrl.url,"hameyar-"+id+".zip",t("zip"));
+    const link=downloadLink(archiveUrl.url,"hameyar-"+id+".zip","zip");
     link.id="ready-zip";section.append(link);
    }
    else section.append(button("zip",()=>makeZip(id,group)));
   }
   target.append(section);
  }
- if(results.length)target.append(button("clearResults",clearResults));
+ if(results.length){
+  const clear=button("clearResults",event=>confirmRemoval(event.currentTarget,{
+   title:"clearTitle",detail:"clearDetail",label:"clearResults",commit:clearResults
+  }));
+  clear.setAttribute("aria-haspopup","dialog");target.append(clear);
+ }
 }
 async function makeZip(id,group){
  if(busy)return;
