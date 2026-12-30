@@ -46,3 +46,17 @@ button.primary{background:var(--accent);color:var(--button-ink);border:0;border-
 .menu,#category-panel,.extra-action{animation:appear .24s cubic-bezier(.2,.8,.2,1) both}
 @keyframes appear{from{opacity:0;transform:translateY(-5px)}to{opacity:1;transform:translateY(0)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+#tool-menu{scroll-margin-top:75px}
+#tool-menu:first-child{margin-bottom:16px}
+.tool-settings{flex-basis:100%;display:flex;flex-wrap:wrap;gap:10px;align-items:end;background:var(--drop);padding:12px;border-radius:12px;animation:appear .22s ease both}
+.tool-settings label,.row-fields label{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.tool-settings input:not([type=checkbox]),.tool-settings select,.row-fields input[type=number]{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:7px;padding:5px;font:inherit;min-width:0;max-width:100%}
+.tool-settings input[type=number]{width:74px}.tool-settings input[type=range]{width:125px}
+#list td:first-child input{display:block;margin:0 0 3px;accent-color:var(--accent)}
+.row-fields{display:grid;gap:4px;margin:4px 0}.row-fields input[type=number]{width:49px;padding:2px}
+#list td:last-child button{display:block;width:100%;margin:3px 0}
+.result-group{margin:0 0 10px;background:var(--panel);border:1px solid var(--line);border-radius:13px;padding:8px}
+.result-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:6px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.result-row bdi{overflow-wrap:anywhere}.result-row small{display:block}
+#results button,#results a{display:inline-block;padding:5px 8px;font-size:12px;border-radius:8px;background:var(--drop);color:var(--ink);border:1px solid var(--line);text-decoration:none}
+.result-group>a,.result-group>button{margin-top:8px}

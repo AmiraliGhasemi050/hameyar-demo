@@ -7,6 +7,8 @@
 <link rel="stylesheet" href="styles.css">
 <script async src="https://developer.eitaa.com/eitaa-web-app.js" id="sdk"></script>
 <script defer src="pdf-lib.min.js"></script>
+<script defer src="jszip.min.js"></script>
+<script defer src="pdf-tools.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -30,9 +32,9 @@
 <div class="file-table"><table id="list"><thead><tr><th scope="col" data-text="number">ردیف</th><th scope="col" data-text="preview">پیش‌نمایش</th><th scope="col" data-text="fileName">فایل</th><th scope="col" data-text="size">حجم</th><th scope="col" data-text="remove">حذف</th></tr></thead><tbody id="file-rows"></tbody></table></div>
 <fieldset id="options"><legend data-text="suggestions">عملیات پیشنهادی</legend><div class="actions" id="suggestions"></div></fieldset>
 <label id="range-box" hidden><span data-text="pages">صفحات، مثلاً 1-3, 5</span><input id="range" dir="ltr" placeholder="1-3, 5"></label>
-<div id="results" class="actions"></div>
 </section>
-<section aria-labelledby="tools-title">
+<section id="completed" hidden><h2 data-text="completed">تبدیل‌شده‌ها</h2><div id="results"></div></section>
+<section id="tool-menu" aria-labelledby="tools-title">
 <h2 id="tools-title" data-text="tools">ابزارهای فایل</h2>
 <div class="categories">
 <button type="button" class="category pdf" data-category="pdf"><span class="file-mark mark-pdf" aria-hidden="true">PDF</span><span><strong data-text="pdfTools">ابزارهای PDF</strong><small data-text="pdfDesc">ادغام و استخراج صفحات</small></span><span class="chevron" aria-hidden="true">‹</span></button>
