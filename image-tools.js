@@ -177,7 +177,7 @@ function imageNote(key){
 function cropEditor(panel,items){
  if(!items.length)return;
  const item=items.find(photo=>photo===activeCrop)||items[0];
- const choose=dropdown("cropImage",items.map((photo,i)=>[String(i),photo.file.name]),String(items.indexOf(item)),index=>{
+ const choose=dropdown("cropImage",items.map((photo,i)=>[String(i),photo.name]),String(items.indexOf(item)),index=>{
   activeCrop=items[index];render();
  });
  const editor=document.createElement("div");

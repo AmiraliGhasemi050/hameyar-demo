@@ -10,6 +10,7 @@
 <script defer src="jszip.min.js"></script>
 <script defer src="pdf-tools.js"></script>
 <script defer src="image-tools.js"></script>
+<script defer src="media-tools.js"></script>
 <script defer src="app.js"></script>
 </head>
 <body>
@@ -28,30 +29,49 @@
 <p class="privacy" data-text="privacy">فایل‌ها روی همین دستگاه پردازش می‌شوند.</p>
 </section>
 <p id="status" role="status" aria-live="polite"></p>
+<button id="media-check-stop" class="media-stop" type="button" hidden data-text="mediaStop">توقف تبدیل</button>
 <section id="selection" hidden>
 <h2 data-text="selected">فایل‌های انتخاب‌شده</h2>
 <div class="file-table"><table id="list"><thead><tr><th scope="col" data-text="number">ردیف</th><th scope="col" data-text="preview">پیش‌نمایش</th><th scope="col" data-text="fileName">فایل</th><th scope="col" data-text="size">حجم</th><th scope="col" data-text="rowActions">عملیات</th></tr></thead><tbody id="file-rows"></tbody></table></div>
 <fieldset id="options"><legend data-text="suggestions">عملیات پیشنهادی</legend><div class="actions" id="suggestions"></div></fieldset>
 <label id="range-box" hidden><span data-text="pages">صفحات، مثلاً 1-3, 5</span><input id="range" dir="ltr" placeholder="1-3, 5"></label>
 </section>
-<section id="completed" hidden><h2 data-text="completed">تبدیل‌شده‌ها</h2><div id="results"></div></section>
+<section id="conversion-results" hidden><h2 data-text="conversionResults">نتایج تبدیل</h2><div id="results"></div></section>
+<section id="completed" hidden><h2 data-text="completed">تمام‌شده‌ها</h2><ul id="completed-list" class="result-group"></ul><div id="completed-actions"></div></section>
 <section id="tool-menu" aria-labelledby="tools-title">
 <h2 id="tools-title" data-text="tools">ابزارهای فایل</h2>
 <div class="categories">
 <button type="button" class="category pdf" data-category="pdf"><span class="file-mark mark-pdf" aria-hidden="true">PDF</span><span><strong data-text="pdfTools">ابزارهای PDF</strong><small data-text="pdfDesc">ادغام و استخراج صفحات</small></span><span class="chevron" aria-hidden="true">‹</span></button>
 <button type="button" class="category images" data-category="image"><span class="file-mark mark-image" aria-hidden="true"><i></i></span><span><strong data-text="images">تبدیل تصویر</strong><small data-text="imageDesc">JPEG، PNG، WebP و PDF</small></span><span class="chevron" aria-hidden="true">‹</span></button>
+<button type="button" class="category" data-category="audio"><span class="file-mark mark-audio" aria-hidden="true">AUD</span><span><strong data-text="audioTools">ابزارهای صوت</strong><small data-text="audioDesc">تبدیل و برش MP3، M4A و WAV</small></span><span class="chevron" aria-hidden="true">‹</span></button>
+<button type="button" class="category" data-category="video"><span class="file-mark mark-video" aria-hidden="true">VID</span><span><strong data-text="videoTools">ابزارهای ویدئو</strong><small data-text="videoDesc">استخراج صدا، فشرده‌سازی و MP4</small></span><span class="chevron" aria-hidden="true">‹</span></button>
 </div>
 <div id="category-panel" hidden></div>
 </section>
 <div id="tool-footer" hidden></div>
 </main>
-<dialog id="removal-dialog" role="alertdialog" aria-labelledby="removal-title" aria-describedby="removal-description">
+<dialog class="file-dialog" id="removal-dialog" role="alertdialog" aria-labelledby="removal-title" aria-describedby="removal-description">
 <form>
 <h2 id="removal-title"></h2>
 <p id="removal-description"><bdi id="removal-name"></bdi><span id="removal-detail"></span></p>
 <div class="removal-actions">
 <button id="removal-cancel" type="button" data-text="cancel">انصراف</button>
 <button id="removal-confirm" class="removal-confirm" type="submit"></button>
+</div>
+</form>
+</dialog>
+<dialog class="file-dialog" id="rename-dialog" aria-labelledby="rename-title" aria-describedby="rename-hint">
+<form>
+<h2 id="rename-title" data-text="rename">تغییر نام</h2>
+<label for="rename-input" data-text="outputName">نام فایل خروجی</label>
+<div class="filename-field">
+<input id="rename-input" type="text" dir="auto" maxlength="180" autocomplete="off" spellcheck="false" aria-describedby="rename-hint">
+<bdi id="rename-extension" dir="ltr"></bdi>
+</div>
+<p id="rename-hint"><span data-text="defaultName">نام پیش‌فرض در صورت خالی‌بودن فیلد</span> <bdi id="rename-default"></bdi></p>
+<div class="removal-actions">
+<button id="rename-cancel" type="button" data-text="cancel">انصراف</button>
+<button class="rename-confirm" type="submit" data-text="saveName">ذخیرهٔ نام</button>
 </div>
 </form>
 </dialog>

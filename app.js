@@ -10,6 +10,8 @@ function preference(key,value){
 let lang = preference("hameyar-language")==="en"?"en":"fa";
 let theme = preference("hameyar-theme") || (matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");
 let files = [], results = [], problems = [], currentStatus = "", category = "", more = false, busy = false;
+let completedFiles=[];
+const generatedFiles=new WeakSet();
 let tool="", archiveUrl="", batch=0;
 const settings={fixed:false,splitMode:"pages",pages:5,mb:5,pageMode:"range",format:"jpg"};
 Object.assign(dictionary.fa,{completed:"تبدیل‌شده‌ها",selectFile:"انتخاب",restore:"تبدیل دوباره",split:"تقسیم PDF",raster:"PDF به تصویر",fixed:"اندازهٔ ثابت A4",from:"از صفحه",to:"تا صفحه",skip:"حذف صفحهٔ اول",total:"تعداد صفحه",up:"بالا",down:"پایین",splitMode:"روش تقسیم",count:"تعداد صفحات هر تکه",maxSize:"حداکثر حجم هر تکه (مگابایت)",rangeMode:"بازهٔ پیوسته",individual:"انتخاب تکی صفحات",selectMode:"روش انتخاب صفحه",formatLabel:"فرمت خروجی",run:"انجام عملیات",zip:"دانلود ZIP",pageTooBig:"یک صفحه به‌تنهایی به سقف حجم انتخابی می‌رسد یا از آن بیشتر است. سقف را افزایش بده.",outputLimit:"تعداد خروجی‌ها باید حداکثر ۶۰ باشد. بازه را کوچک‌تر یا اندازهٔ هر تکه را بزرگ‌تر کن.",pageLimit:"ادغام حداکثر ۳۰۰ صفحه را می‌پذیرد.",fileMode:"برای PDF به تصویر، صفحه را از نشانی آنلاین باز کن.",clearResults:"پاک کردن خروجی‌ها",memory:"حجم خروجی‌های این نشست به ۹۶ مگابایت می‌رسد. ابتدا خروجی‌های قبلی را ذخیره و پاک کن.",toolHint:"فایل‌ها را در باکس اصلی انتخاب کن."});
@@ -17,6 +19,8 @@ Object.assign(dictionary.en,{completed:"Converted files",selectFile:"Select",res
 const t = key => dictionary[lang][key];
 Object.assign(dictionary.fa,imageCopy.fa);
 Object.assign(dictionary.en,imageCopy.en);
+Object.assign(dictionary.fa,mediaCopy.fa);
+Object.assign(dictionary.en,mediaCopy.en);
 Object.assign(dictionary.fa,{rowActions:"عملیات",inQueue:"در صف تبدیل"});
 Object.assign(dictionary.en,{rowActions:"Actions",inQueue:"In conversion queue"});
 Object.assign(dictionary.fa,{
@@ -31,10 +35,32 @@ Object.assign(dictionary.en,{
  clearTitle:"Clear all outputs?",clearDetail:"Download any outputs from this session that you want to keep.",
  outputsCleared:"Outputs cleared."
 });
+Object.assign(dictionary.fa,{
+ selected:"آمادهٔ تبدیل",completed:"تمام‌شده‌ها",conversionResults:"نتایج تبدیل",restore:"افزودن به صف",
+ clearCompleted:"پاک‌کردن تمام‌شده‌ها",clearCompletedTitle:"فهرست تمام‌شده‌ها پاک شود؟",
+ clearCompletedDetail:"برای استفادهٔ دوباره از فایل‌های ورودی این فهرست، آن‌ها را پیش از پاک‌کردن به صف اضافه کن.",
+ completedCleared:"فهرست تمام‌شده‌ها پاک شد.",addedToQueue:"فایل به صف تبدیل اضافه شد.",
+ reuseLarge:"برای افزودن این فایل بزرگ، ابتدا صف تبدیل را خالی کن.",
+ rename:"تغییر نام",outputName:"نام فایل خروجی",defaultName:"نام پیش‌فرض در صورت خالی‌بودن فیلد",
+ saveName:"ذخیرهٔ نام",invalidName:"نام فایل را بدون نویسه‌های غیرمجاز و نقطهٔ پایانی وارد کن.",
+ nameSaved:"نام فایل ذخیره شد.",memory:"حجم فایل‌های ساخته‌شده به سقف ۹۶ مگابایت می‌رسد. خروجی‌ها را ذخیره کن و نتایج یا تمام‌شده‌ها را پاک کن."
+});
+Object.assign(dictionary.en,{
+ selected:"Ready to convert",completed:"Completed inputs",conversionResults:"Conversion results",restore:"Add to queue",
+ clearCompleted:"Clear completed inputs",clearCompletedTitle:"Clear completed inputs?",
+ clearCompletedDetail:"Add any inputs you want to reuse to the queue before clearing this list.",
+ completedCleared:"Completed inputs cleared.",addedToQueue:"File added to the conversion queue.",
+ reuseLarge:"Clear the conversion queue before adding this large file.",
+ rename:"Rename",outputName:"Output filename",defaultName:"Default if left blank",
+ saveName:"Save name",invalidName:"Enter a valid filename without a trailing period.",
+ nameSaved:"Filename saved.",memory:"Generated files would exceed 96 MB. Save your outputs and clear results or completed inputs."
+});
 Object.assign(dictionary.fa,{number:"ردیف",preview:"پیش‌نمایش",fileName:"فایل",size:"حجم",
  limits:"PDF، JPEG، PNG و WebP · حداکثر ۸ فایل و ۴۸ مگابایت",tooMany:"حداکثر ۸ فایل با مجموع ۴۸ مگابایت انتخاب کن."});
 Object.assign(dictionary.en,{number:"No.",preview:"Preview",fileName:"File",size:"Size",
  limits:"PDF, JPEG, PNG and WebP · Up to 8 files and 48 MB",tooMany:"Choose up to 8 files totaling 48 MB."});
+dictionary.fa.limits="PDF، تصویر، صوت و ویدئو · حداکثر ۸ فایل و ۴۸ مگابایت";
+dictionary.en.limits="PDF, images, audio and video · Up to 8 files and 48 MB";
 const MB = 1000000;
 const number = value => new Intl.NumberFormat(lang==="fa"?"fa-IR":"en",{maximumFractionDigits:1}).format(value);
 function sizeParts(bytes){
@@ -87,6 +113,11 @@ const actionMarks={
  save:["utility","M8 3v7m-3-3 3 3 3-3M3 12h10"],
  zip:["utility","M6 3h2m0 2h2M6 7h2m0 2h2m0 2H6v2h4z"],
  restore:["utility","M3 7h8m-5-3L3 7l3 3m5-3a2.5 2.5 0 0 1 0 5H8"],
+ rename:["utility","m4 10 7-7 2 2-7 7-3 1zm6-6 2 2"],
+ audioConvert:["audio","M6 12V4l7-1v8M6 12c0 2-4 2-4 0s4-3 4 0m7-1c0 2-4 2-4 0s4-3 4 0"],
+ extractAudio:["audio","M2 5h4l3-2v10l-3-2H2zm10 1q3 2 0 4"],
+ videoConvert:["video","M2 4h12v8H2zm5 2 3 2-3 2z"],
+ videoRemux:["video","M2 4h12v8H2zm3 4h6m-2-2 2 2-2 2"],
  inQueue:["utility","m4 8 2.5 2.5L12 5"]
 };
 function addActionMark(control,key){
@@ -121,7 +152,7 @@ function rowAction(key,item,action){
   remove:"M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 10v7 M14 10v7"};
  const el=button(key,action);
  el.className="row-action action-"+key;
- el.title=t(key);el.setAttribute("aria-label",t(key)+" "+item.file.name);
+ el.title=t(key);el.setAttribute("aria-label",t(key)+" "+item.name);
  const ns="http://www.w3.org/2000/svg";
  const icon=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");
  icon.setAttribute("viewBox","0 0 24 24");
@@ -138,6 +169,10 @@ function clearResults(){
  for(const result of results)URL.revokeObjectURL(result.url);
  results=[];invalidateArchive();
  currentStatus="outputsCleared";render();
+ $("choose").focus();
+}
+function clearCompleted(){
+ completedFiles=[];currentStatus="completedCleared";render();
  $("choose").focus();
 }
 function confirmRemoval(trigger,{title,detail="",label,name="",commit}){
@@ -172,6 +207,7 @@ function removeFromQueue(item){
  const index=files.indexOf(item);
  if(index<0)return;
  files.splice(index,1);
+ if(item.media&&!files.some(queued=>queued.media))closeMediaWorker();
  currentStatus="fileRemoved";render();
  const adjacent=$("file-rows").rows[Math.min(index,files.length-1)];
  (adjacent?.querySelector(".action-remove")||$("choose")).focus();
@@ -201,8 +237,10 @@ function check(key,value,change){
 function selected(){return files.filter(item=>item.checked);}
 function eligible(action){
  return selected().filter(item=>{
-  if(action==="merge")return true;
+  if(action==="merge")return !!(item.image||item.doc);
   if(["extract","split","raster"].includes(action))return item.type==="pdf";
+  if(action==="audioConvert")return !!item.media&&!item.media.video;
+  if(mediaOptions[action])return !!item.media?.video;
   return !!item.image&&item.type!==action;
  });
 }
@@ -210,7 +248,9 @@ function previewNode(item){
  if(item.thumbnail){
   const img=document.createElement("img");img.src=item.thumbnail;img.alt="";img.className="thumbnail";return img;
  }
- const badge=document.createElement("span");badge.className="file-mark mark-pdf";badge.textContent="PDF";return badge;
+ const badge=document.createElement("span");
+ const mark=item.media?(item.media.video?"video":"audio"):"pdf";
+ badge.className="file-mark mark-"+mark;badge.textContent=formatName(item.type);return badge;
 }
 function moveFile(index,direction){
  const target=index+direction;
@@ -230,12 +270,13 @@ function moveFile(index,direction){
 function fileRow(item,index){
  const row=document.createElement("tr"), name=document.createElement("bdi"), type=document.createElement("small");
  const toggle=document.createElement("input");toggle.type="checkbox";toggle.checked=item.checked;toggle.disabled=busy;
- toggle.setAttribute("aria-label",t("selectFile")+" "+item.file.name);
+ toggle.setAttribute("aria-label",t("selectFile")+" "+item.name);
  toggle.onchange=()=>{item.checked=toggle.checked;render();$("file-rows").children[index]?.querySelector('input[type=checkbox]')?.focus();};
  row.insertCell().append(toggle,document.createTextNode(number(index+1)));
  row.insertCell().append(previewNode(item));
- name.textContent=item.file.name;
- type.textContent=formatName(item.type)+(item.doc?" · "+t("total")+" "+number(item.doc.getPageCount()):" · "+dimensionsText(imageDimensions(item)));
+ name.textContent=item.name;
+ type.textContent=formatName(item.type)+" · "+(item.doc?t("total")+" "+number(item.doc.getPageCount()):
+  item.media?t("mediaDuration")+" "+mediaDuration(item.media.duration):dimensionsText(imageDimensions(item)));
  const details=row.insertCell();details.append(name,type);
  if(tool==="merge"&&item.doc){
   const controls=document.createElement("div");controls.className="row-fields";
@@ -254,7 +295,7 @@ function fileRow(item,index){
   up.disabled=busy||index===0;down.disabled=busy||index===files.length-1;actions.append(up,down);
  }
  const remove=rowAction("remove",item,event=>confirmRemoval(event.currentTarget,{
-  title:"removeTitle",label:"removeFromQueue",name:item.file.name,
+  title:"removeTitle",label:"removeFromQueue",name:item.name,
   commit:()=>removeFromQueue(item)
  }));
  remove.setAttribute("aria-haspopup","dialog");
@@ -300,7 +341,8 @@ function drawer(){
  if(!category)return;
  const controls=document.createElement("div");controls.className="actions";
  const photosSelected=selected().some(item=>item.image);
- for(const key of category==="pdf"?["merge","split","raster","imagePdf"]:[...supported,...imageActions,"imagePdf"]){
+ const tools=mediaTools[category]||(category==="pdf"?["merge","split","raster","imagePdf"]:[...supported,...imageActions,"imagePdf"]);
+ for(const key of tools){
   if(mimes[key]&&photosSelected&&!eligible(key).length)continue;
   const trigger=button(key,()=>{
    tool=tool===key?"":key;render();
@@ -312,20 +354,96 @@ function drawer(){
  panel.append(controls);
  if(!tool)return;
  const options=document.createElement("div");options.className="tool-settings";
- toolSettings(options);
- if(options.childElementCount)panel.append(options);
  const run=button(busy?"working":"run",()=>processFiles(tool));run.className="primary tool-run";
  run.disabled=busy||!eligible(tool).length||(tool==="merge"&&eligible(tool).length<2);
- if(run.disabled&&!busy){const hint=document.createElement("small");hint.textContent=t("toolHint");footer.append(hint);}
+ if(mediaOptions[tool])mediaControls(options,tool,run,footer);
+ else{
+  toolSettings(options);
+  if(run.disabled&&!busy){const hint=document.createElement("small");hint.textContent=t("toolHint");footer.append(hint);}
+ }
+ if(options.childElementCount)panel.append(options);
  footer.append(run);
+ if(mediaConverting){
+  const stop=button("mediaStop",()=>{
+   mediaCancelled=true;closeMediaWorker();
+  });
+  stop.disabled=false;stop.className="media-stop";footer.append(stop);
+ }
 }
 function downloadLink(url,name,key){
  const link=document.createElement("a");link.href=url;link.download=name;link.textContent=t(key);
  addActionMark(link,key);
  return link;
 }
+function requeueButton(entry){
+ const queued=files.some(item=>item.file===entry.file);
+ const reuse=button(queued?"inQueue":"restore",()=>{
+  if(!busy&&!files.some(item=>item.file===entry.file))add([entry.file],entry.name);
+ });
+ reuse.disabled=busy||queued;
+ return reuse;
+}
+function renameResult(entry,trigger){
+ const dialog=$("rename-dialog"), input=$("rename-input"), form=dialog.querySelector("form");
+ if(busy||dialog.open)return;
+ const extension=entry.file.name.slice(entry.file.name.lastIndexOf("."));
+ const defaultStem=entry.file.name.slice(0,-extension.length);
+ const editedStem=entry.name===entry.file.name?"":entry.name.slice(0,-extension.length);
+ const resolvedName=value=>{
+  let next=value.trim();
+  if(next.toLowerCase().endsWith(extension))next=next.slice(0,-extension.length).trim();
+  if(next.length>180||/[<>:"/\\|?*\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]|\.$/.test(next))return null;
+  return next?next+extension:entry.file.name;
+ };
+ const setName=name=>{
+  entry.name=name;
+  invalidateArchive();currentStatus="nameSaved";
+  render();
+  $("results").querySelectorAll("[data-rename]")[results.indexOf(entry)]?.focus({preventScroll:true});
+ };
+ if(typeof dialog.showModal!=="function"){
+  const value=window.prompt(t("outputName")+" "+extension,editedStem);
+  if(value===null)return;
+  const name=resolvedName(value);
+  if(name)setName(name);
+  else{currentStatus="invalidName";render();}
+  return;
+ }
+ input.value=editedStem;input.placeholder=defaultStem;input.setCustomValidity("");
+ $("rename-extension").textContent=extension;
+ $("rename-default").textContent=entry.file.name;
+ input.oninput=()=>input.setCustomValidity("");
+ $("rename-cancel").onclick=()=>dialog.close();
+ dialog.onclose=()=>{if(!dialog.open)form.onsubmit=null;};
+ form.onsubmit=event=>{
+  event.preventDefault();
+  const name=resolvedName(input.value);
+  if(!name){
+   input.setCustomValidity(t("invalidName"));input.reportValidity();return;
+  }
+  dialog.close();setName(name);
+ };
+ trigger.focus({preventScroll:true});dialog.showModal();input.focus({preventScroll:true});
+}
+function renderCompleted(){
+ $("completed").hidden=!completedFiles.length;
+ const list=$("completed-list"), actions=$("completed-actions");
+ list.replaceChildren();actions.replaceChildren();
+ if(!completedFiles.length)return;
+ for(const entry of completedFiles){
+  const row=document.createElement("li"), details=document.createElement("div");
+  const name=document.createElement("bdi"), summary=document.createElement("small");
+  row.className="finished-row";name.textContent=entry.name;
+  summary.textContent=t(entry.action)+" · "+fileSize(entry.file.size);
+  details.append(name,summary);row.append(details,requeueButton(entry));list.append(row);
+ }
+ const clear=button("clearCompleted",event=>confirmRemoval(event.currentTarget,{
+  title:"clearCompletedTitle",detail:"clearCompletedDetail",label:"clearCompleted",commit:clearCompleted
+ }));
+ clear.setAttribute("aria-haspopup","dialog");actions.append(clear);
+}
 function renderResults(){
- $("completed").hidden=!results.length;
+ $("conversion-results").hidden=!results.length;
  const target=$("results");target.replaceChildren();
  const groups=results.reduce((map,r)=>{
   if(!map.has(r.batch))map.set(r.batch,[]);
@@ -335,15 +453,16 @@ function renderResults(){
   const section=document.createElement("div");section.className="result-group";
   for(const entry of group){
    const row=document.createElement("div"),details=document.createElement("div"),name=document.createElement("bdi"),conversion=document.createElement("small");
-   row.className="result-row";name.textContent=entry.file.name;
+   row.className="result-row";name.textContent=entry.name;
    conversion.textContent=entry.photo
     ? entry.label+" · "+dimensionsText(entry.photo.before)+" → "+dimensionsText(entry.photo.after)+" · "+fileSize(entry.photo.bytes)+" → "+fileSize(entry.file.size)
     : entry.label+" · "+fileSize(entry.file.size);
    details.append(name,conversion);
-   const queued=files.some(item=>item.file===entry.file);
-   const reuse=button(queued?"inQueue":"restore",()=>restore(entry));
-   reuse.disabled=busy||queued;
-   row.append(details,downloadLink(entry.url,entry.file.name,"save"),reuse);
+   const rename=button("rename",event=>renameResult(entry,event.currentTarget));
+   rename.dataset.rename="";rename.setAttribute("aria-haspopup","dialog");
+   const actions=document.createElement("div");actions.className="result-actions";
+   actions.append(downloadLink(entry.url,entry.name,"save"),rename,requeueButton(entry));
+   row.append(details,actions);
    section.append(row);
   }
   if(group.length>1){
@@ -367,17 +486,13 @@ async function makeZip(id,group){
  busy=true;currentStatus="working";render();
  try{
   const zip=new JSZip();
-  for(const [i,entry] of group.entries())zip.file((i+1)+"-"+entry.file.name.replace(/[\\/]/g,"_"),await entry.file.arrayBuffer());
+  for(const [i,entry] of group.entries())zip.file((i+1)+"-"+entry.name.replace(/[\\/]/g,"_"),await entry.file.arrayBuffer());
   invalidateArchive();
   archiveUrl={batch:id,url:URL.createObjectURL(await zip.generateAsync({type:"blob",compression:"DEFLATE",compressionOptions:{level:3}}))};
   currentStatus="ready";
  }catch{currentStatus="failed";}
  finally{busy=false;render();}
  if(archiveUrl?.batch===id)$("ready-zip")?.click();
-}
-async function restore(entry){
- if(busy||files.some(item=>item.file===entry.file))return;
- await add([entry.file]);
 }
 function render(){
  if(activeCrop&&!files.includes(activeCrop))activeCrop=null;
@@ -389,18 +504,22 @@ function render(){
  $("language").querySelector("summary").setAttribute("aria-label",t("language"));
  document.querySelectorAll("[data-text]").forEach(el=>{el.textContent=t(el.dataset.text);});
  $("choose").disabled=busy;
+ $("media-check-stop").hidden=!mediaChecking;
  $("selection").hidden=!files.length;
  $("selection").setAttribute("aria-busy",String(busy));
  $("status").textContent=[currentStatus?t(currentStatus):"",...problems.map(({name,key})=>name+" — "+t(key))].filter(Boolean).join("\n");
- $("status").toggleAttribute("data-error",problems.length>0 || ["tooMany","failed","range","format","outputLimit"].includes(currentStatus));
+ $("status").toggleAttribute("data-error",problems.length>0 || ["tooMany","failed","range","format","outputLimit","invalidName","reuseLarge"].includes(currentStatus));
  $("file-rows").replaceChildren(...files.map(fileRow));
  const choices=["jpg","png"].filter(key=>eligible(key).length);
  const extra=[...(supported.has("webp")&&eligible("webp").length?["webp"]:[]),
-  ...(eligible("imagePdf").length?[...imageActions,"imagePdf"]:[])];
+  ...(eligible("imagePdf").length?[...imageActions,"imagePdf"]:[]),
+  ...(eligible("audioConvert").length?["audioConvert"]:[]),
+  ...(eligible("videoConvert").length?["extractAudio","videoConvert","videoRemux"]:[])];
  const options=choices.concat(more?extra:[]).map(key=>{
   const control=button(key,()=>{
    if(key==="imagePdf"){category="pdf";tool=key;render();window.scrollTo(0,0);}
    else if(imageActions.includes(key)){category="image";tool=key;render();window.scrollTo(0,0);}
+   else if(mediaOptions[key]){category=key==="audioConvert"?"audio":"video";tool=key;render();window.scrollTo(0,0);}
    else processFiles(key);
   });
   if(extra.includes(key))control.classList.add("extra-action");return control;
@@ -415,13 +534,16 @@ function render(){
  $("range").placeholder=settings.pageMode==="range"?"1-3":"1, 3, 5";
  drawer();
  renderResults();
+ renderCompleted();
 }
 async function inspect(file){
  if(!file.size) throw new Error("invalid");
- if(file.size>24*MB) throw new Error("broken");
  const bytes=new Uint8Array(await file.slice(0,1024).arrayBuffer());
  const has=(signature,offset=0)=>signature.every((value,i)=>bytes[offset+i]===value);
  const text=new TextDecoder().decode(bytes);
+ const container=mediaSignature(bytes);
+ if(container)return inspectMedia(file,container);
+ if(file.size>24*MB&&!generatedFiles.has(file))throw Error("broken");
  if(/^%PDF-[12]\.\d/.test(text)){
   const doc=await PDFLib.PDFDocument.load(await file.arrayBuffer());
   if(!doc.getPageCount()||doc.getPageCount()>300) throw new Error("broken");
@@ -439,23 +561,36 @@ async function inspect(file){
  const image=new Image();
  try{
   image.src=url; await image.decode();
-  if(!image.naturalWidth||image.naturalWidth*image.naturalHeight>16000000) throw new Error("broken");
+  const pixelLimit=generatedFiles.has(file)?imageCanvasLimit:16000000;
+  if(!image.naturalWidth||image.naturalWidth*image.naturalHeight>pixelLimit) throw new Error("broken");
   return {file,type,image,checked:true,thumbnail:imageThumbnail(image)};
  } finally{URL.revokeObjectURL(url);}
 }
-async function add(incoming){
+async function add(incoming,reusedName){
  if(busy||!incoming.length)return false;
  problems=[];more=false;
  const before=files.length;
- if(files.length+incoming.length>8||files.concat(incoming.map(file=>({file}))).reduce((sum,item)=>sum+item.file.size,0)>48*MB){
-  currentStatus="tooMany";render();return false;
+ const largeResult=reusedName&&generatedFiles.has(incoming[0])&&incoming[0].size>48*MB;
+ const total=files.reduce((sum,item)=>sum+item.file.size,0)+incoming.reduce((sum,file)=>sum+file.size,0);
+ if(files.length+incoming.length>8||(total>48*MB&&(!largeResult||files.length))){
+  currentStatus=largeResult?"reuseLarge":"tooMany";render();return false;
  }
- busy=true;currentStatus="reading";render();
+ busy=true;mediaCancelled=false;currentStatus="reading";render();
  for(const file of incoming){
-  try{ files.push(await inspect(file)); }
-  catch(error){problems.push({name:file.name,key:["invalid","animatedImage"].includes(error.message)?error.message:"broken"});}
+  const name=reusedName??file.name;
+  try{
+   const item=await inspect(file);
+   item.name=name;files.push(item);
+  }
+  catch(error){
+   if(mediaCancelled)break;
+   const keys=["invalid","animatedImage","mediaEngine","mediaFormat","mediaCorrupt","mediaFilePage","mediaInputSize"];
+   problems.push({name,key:keys.includes(error.message)?error.message:"broken"});
+  }
  }
- busy=false;currentStatus="";render();return files.length>before;
+ const added=files.length>before;
+ if(!files.some(item=>item.media))closeMediaWorker();
+ busy=false;currentStatus=mediaCancelled?"mediaStopped":added&&reusedName?"addedToQueue":"";render();return added;
 }
 function pageIndexes(value,count){
  if(!value.trim())return Array.from({length:count},(_,index)=>index);
@@ -469,15 +604,16 @@ function pageIndexes(value,count){
  }
  return [...indexes];
 }
-function stem(file){return (file.name.replace(/\.[^.]+$/,"")||"file").replace(/[\\/]/g,"_");}
-function addOutputs(items,outputs,id){
- const storage=results.reduce((total,result)=>total+result.file.size,0);
+function stem(name){return (name.replace(/\.[^.]+$/,"")||"file").replace(/[\\/]/g,"_");}
+function addOutputs(items,outputs,id,action){
  if(results.length+outputs.length>120)throw Error("outputLimit");
- if(storage+outputs.reduce((total,out)=>total+out.blob.size,0)>96*MB)throw Error("memory");
+ if(outputs.reduce((total,out)=>total+out.blob.size,0)>mediaOutputBudget())throw Error("memory");
  for(const {blob,name,label,photo} of outputs){
   const file=new File([blob],name,{type:blob.type});
-  results.push({file,url:URL.createObjectURL(file),label,photo,batch:id});
+  generatedFiles.add(file);
+  results.push({file,name,url:URL.createObjectURL(file),label,photo,batch:id});
  }
+ completedFiles.push(...items.map(({file,name})=>({file,name,action})));
  files=files.filter(item=>!items.includes(item));
  invalidateArchive();
 }
@@ -491,13 +627,14 @@ function latinDigits(value){
  return value.replace(/[۰-۹٠-٩]/g,d=>String((d.charCodeAt(0)&15)));
 }
 async function buildOutputs(action,items){
+ if(mediaOptions[action])return convertMedia(action,items[0]);
  if(action==="merge"||action==="imagePdf"){
   const blob=await combineFiles(items,settings.fixed);
   const label=[...new Set(items.map(item=>formatName(item.type)))].join(" + ")+" → PDF";
   return [{blob,name:action==="merge"?"hameyar-merged.pdf":"hameyar-images.pdf",label}];
  }
  const [item]=items;
- const name=stem(item.file);
+ const name=stem(item.name);
  if(action==="split"){
   const magnitude=Number(settings[settings.splitMode==="size"?"mb":"pages"]);
   const sizeMode=settings.splitMode==="size";
@@ -527,27 +664,35 @@ async function processFiles(action){
   try{if(queue.reduce((count,item)=>count+rasterIndexes(latinDigits($("range").value),item.doc.getPageCount()).length,0)>60)throw Error("outputLimit");}
   catch(error){currentStatus=error.message;render();return;}
  }
+ mediaConverting=!!mediaOptions[action];mediaCancelled=false;
  busy=true;problems=[];currentStatus="working";render();
  let success=false;
  const id=++batch;
  for(const items of together?[queue]:queue.map(item=>[item])){
-  try{addOutputs(items,await buildOutputs(action,items),id);success=true;}
-  catch(error){problems.push({
-   name:items.map(item=>item.file.name).join(", ")+(error.page?" · "+number(error.page):""),
+  try{addOutputs(items,await buildOutputs(action,items),id,action);success=true;}
+  catch(error){
+   if(mediaCancelled)break;
+   problems.push({
+   name:items.map(item=>item.name).join(", ")+(error.page?" · "+number(error.page):""),
    key:Object.hasOwn(dictionary[lang],error.message)?error.message:"failed"
-  });}
+   });
+  }
  }
- busy=false;currentStatus=success?"ready":"";render();
+ if(mediaConverting)closeMediaWorker();
+ mediaConverting=false;busy=false;
+ currentStatus=mediaCancelled?"mediaStopped":success?"ready":"";render();
 }
 $("theme").onclick=()=>{theme=theme==="dark"?"light":"dark";preference("hameyar-theme",theme);render();};
 document.querySelectorAll("[data-lang]").forEach(el=>el.onclick=()=>{
  lang=el.dataset.lang;preference("hameyar-language",lang);$("language").open=false;render();
 });
 document.querySelectorAll("[data-category]").forEach(el=>el.onclick=()=>{
+ if(busy)return;
  category=category===el.dataset.category?"":el.dataset.category;tool="";render();
  if(category)window.scrollTo({top:0,behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
 });
 $("choose").onclick=()=>$("files").click();
+$("media-check-stop").onclick=()=>{mediaCancelled=true;closeMediaWorker();};
 $("files").onchange=event=>{const incoming=[...event.target.files];event.target.value="";add(incoming);};
 document.addEventListener("dragover",event=>{
  if(!event.dataTransfer.types.includes("Files"))return;
