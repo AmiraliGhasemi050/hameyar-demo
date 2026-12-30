@@ -1,297 +1,186 @@
 "use strict";
-
-const byId = (id) => document.getElementById(id);
-const sdkScript = byId("eitaa-sdk");
-const fileInput = byId("file");
-const sampleButton = byId("sample");
-const clearButton = byId("clear");
-const convertButton = byId("convert");
-const format = byId("format");
-const limit = byId("limit");
-const quality = byId("quality");
-const status = byId("status");
-const download = byId("download");
-const nativeButton = byId("native-download");
-const nativeStatus = byId("native-status");
-const diagnostics = byId("diagnostics");
-const diagnosticsSummary = diagnostics.querySelector("summary");
-const number = new Intl.NumberFormat("fa-IR", { maximumFractionDigits: 1 });
-const bytesPerMiB = 1024 * 1024;
-const maxImageBytes = 12 * bytesPerMiB;
-const maxPixels = 16_000_000;
-const formats = {
-  "image/jpeg": { label: "JPEG", extension: "jpg" },
-  "image/png": { label: "PNG", extension: "png" },
-  "image/webp": { label: "WebP", extension: "webp" },
+const $ = id => document.getElementById(id);
+const dictionary = {
+ fa:{drop:"فایل‌ها را اینجا رها کن",limits:"PDF، JPEG، PNG و WebP · حداکثر ۸ فایل و ۴۸ مِبی‌بایت",choose:"انتخاب فایل",privacy:"فایل‌ها روی همین دستگاه پردازش می‌شوند.",selected:"فایل‌های انتخاب‌شده",suggestions:"عملیات پیشنهادی",pages:"صفحات، مثلاً 1-3, 5",tools:"ابزارهای فایل",pdfTools:"ابزارهای PDF",pdfDesc:"ادغام و استخراج صفحات",images:"تبدیل تصویر",imageDesc:"JPEG، PNG، WebP و PDF",remove:"حذف",more:"فرمت‌ها و ابزارهای بیشتر",less:"نمایش کمتر",merge:"ادغام PDF",extract:"استخراج صفحات",jpg:"تبدیل به JPEG",png:"تبدیل به PNG",webp:"تبدیل به WebP",imagePdf:"تصویر به PDF",save:"ذخیرهٔ",reading:"در حال بررسی فایل‌ها…",working:"در حال پردازش…",ready:"خروجی آماده است.",tooMany:"حداکثر ۸ فایل با مجموع ۴۸ مِبی‌بایت انتخاب کن.",invalid:"نوع فایل پشتیبانی نمی‌شود یا فایل خالی است.",broken:"فایل خراب، رمزدار یا خارج از محدوده است.",failed:"ساخت خروجی ممکن نشد. فرمت و صفحات را بررسی کن.",range:"شمارهٔ صفحات را در محدودهٔ همهٔ PDFهای انتخابی وارد کن.",format:"این محیط خروجی این فرمت را نمی‌سازد.",theme:"تغییر تم",language:"زبان",pickPdf:"برای ابزارهای PDF یک فایل PDF انتخاب کن.",pickImage:"برای تبدیل تصویر فایل JPEG، PNG یا WebP انتخاب کن.",noOperations:"برای این ترکیب، عملیات مشترکی وجود ندارد. فایل‌های هم‌نوع را کنار هم انتخاب کن."},
+ en:{drop:"Drop your files here",limits:"PDF, JPEG, PNG and WebP · Up to 8 files and 48 MiB",choose:"Choose files",privacy:"Files are processed on this device.",selected:"Selected files",suggestions:"Suggested actions",pages:"Pages, e.g. 1-3, 5",tools:"File tools",pdfTools:"PDF tools",pdfDesc:"Merge and extract pages",images:"Image converter",imageDesc:"JPEG, PNG, WebP and PDF",remove:"Remove",more:"More formats and tools",less:"Show less",merge:"Merge PDFs",extract:"Extract pages",jpg:"Convert to JPEG",png:"Convert to PNG",webp:"Convert to WebP",imagePdf:"Image to PDF",save:"Save",reading:"Checking files…",working:"Working…",ready:"Your files are ready.",tooMany:"Choose up to 8 files totaling 48 MiB.",invalid:"This file is empty or its format is unsupported.",broken:"The file is damaged, password-protected or exceeds the limits.",failed:"Could not create the output. Check the format and page range.",range:"Enter page numbers valid for every selected PDF.",format:"This environment cannot create that output format.",theme:"Switch theme",language:"Language",pickPdf:"Select a PDF to use these tools.",pickImage:"Select a JPEG, PNG or WebP image to convert.",noOperations:"These files have no common action. Select files of the same kind."}
 };
-
-let input = null;
-let outputUrl = null;
-let busy = false;
-let nativeApp = null;
-let nativePending = false;
-
-function showStatus(element, message, error = false) {
-  element.textContent = message;
-  element.dataset.error = String(error);
+function preference(key,value){
+ try { if(value!==undefined) localStorage.setItem(key,value); else return localStorage.getItem(key); } catch { return null; }
 }
-
-function describeImage(mime, width, height, size) {
-  const scale = size >= bytesPerMiB ? bytesPerMiB : 1024;
-  const unit = scale === bytesPerMiB ? "مِبی‌بایت" : "کیبی‌بایت";
-  return `\u2066${formats[mime].label}\u2069 · \u2066${number.format(width)} × ${number.format(height)}\u2069 · ${number.format(size / scale)} ${unit}`;
+let lang = preference("hameyar-language")==="en"?"en":"fa";
+let theme = preference("hameyar-theme") || (matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");
+let files = [], results = [], problems = [], currentStatus = "", category = "", more = false, busy = false;
+const t = key => dictionary[lang][key];
+const mimes = {jpg:"image/jpeg",png:"image/png",webp:"image/webp"};
+const encode = (canvas,mime) => new Promise((resolve,reject)=>{
+ canvas.toBlob(blob => blob?.type===mime ? resolve(blob) : reject(new Error("format")),mime,.85);
+});
+const supported = new Set(["jpg","png"]);
+function button(label,action){
+ const el=document.createElement("button");
+ el.type="button"; el.textContent=t(label); el.disabled=busy; el.onclick=action; return el;
 }
-
-function setBusy(next) {
-  busy = next;
-  for (const control of [fileInput, sampleButton, clearButton, format, limit, quality]) {
-    control.disabled = busy;
-  }
-  convertButton.disabled = busy || !input;
+function resetResults(){
+ for(const result of results) URL.revokeObjectURL(result.url);
+ results=[];
 }
-
-function clearResult() {
-  byId("result").hidden = true;
-  byId("output-preview").removeAttribute("src");
-  download.removeAttribute("href");
-  if (outputUrl) URL.revokeObjectURL(outputUrl);
-  outputUrl = null;
+function render(){
+ document.documentElement.lang=lang;
+ document.documentElement.dir=lang==="fa"?"rtl":"ltr";
+ document.documentElement.dataset.theme=theme;
+ $("brand").textContent=lang==="fa"?"همه‌یار":"HameYar";
+ $("theme").textContent=theme==="dark"?"☀":"☾";
+ $("theme").setAttribute("aria-label",t("theme"));
+ $("language").querySelector("summary").setAttribute("aria-label",t("language"));
+ document.querySelectorAll("[data-text]").forEach(el=>{el.textContent=t(el.dataset.text);});
+ $("choose").disabled=busy;
+ $("selection").hidden=!files.length;
+ $("selection").setAttribute("aria-busy",String(busy));
+ $("status").textContent=[currentStatus?t(currentStatus):"",...problems.map(({name,key})=>name+" — "+t(key))].filter(Boolean).join("\n");
+ $("status").toggleAttribute("data-error",problems.length>0 || ["tooMany","failed","range","format"].includes(currentStatus));
+ $("list").replaceChildren(...files.map((item,index)=>{
+  const li=document.createElement("li"), name=document.createElement("bdi"), type=document.createElement("small");
+  name.textContent=item.file.name; type.textContent=item.type.toUpperCase();
+  li.append(name,type,button("remove",()=>{files.splice(index,1);resetResults();currentStatus="";render();}));return li;
+ }));
+ const pdfCount=files.filter(item=>item.type==="pdf").length;
+ const image=files.length>pdfCount;
+ const choices=[...(pdfCount>1?["merge"]:[]),...(pdfCount?["extract"]:[]),...(image?["jpg","png"]:[])];
+ const extra=image?[...(supported.has("webp")?["webp"]:[]),"imagePdf"]:[];
+ $("range-box").hidden=!pdfCount;
+ const controls=choices.concat(more?extra:[]).map(key=>button(key,()=>processFiles(key)));
+ if(extra.length){
+  const toggle=button(more?"less":"more",()=>{more=!more;render();$("suggestions").lastElementChild?.focus();});
+  toggle.setAttribute("aria-expanded",String(more));controls.push(toggle);
+ }
+ if(files.length&&!choices.length){const p=document.createElement("p");p.textContent=t("noOperations");controls.push(p);}
+ $("suggestions").replaceChildren(...controls);
+ $("results").replaceChildren(...results.map(({url,name})=>{
+  const link=document.createElement("a");link.href=url;link.download=name;
+  link.textContent=t("save")+" "+name;return link;
+ }));
+ $("category-panel").hidden=!category;
+ $("category-panel").replaceChildren();
+ if(category){
+  const p=document.createElement("p");p.textContent=t(category==="pdf"?"pickPdf":"pickImage");
+  $("category-panel").append(p,button("choose",()=>$("files").click()));
+ }
 }
-
-function clearInput() {
-  byId("input-info").hidden = true;
-  byId("input-preview").removeAttribute("src");
-  if (input) URL.revokeObjectURL(input.url);
-  input = null;
-  clearResult();
-  convertButton.disabled = true;
+async function inspect(file){
+ if(!file.size) throw new Error("invalid");
+ if(file.size>24*1024*1024) throw new Error("broken");
+ const bytes=new Uint8Array(await file.slice(0,1024).arrayBuffer());
+ const has=(signature,offset=0)=>signature.every((value,i)=>bytes[offset+i]===value);
+ const text=new TextDecoder().decode(bytes);
+ if(/^%PDF-[12]\.\d/.test(text)){
+  const doc=await PDFLib.PDFDocument.load(await file.arrayBuffer());
+  if(!doc.getPageCount()||doc.getPageCount()>300) throw new Error("broken");
+  return {file,type:"pdf",doc};
+ }
+ let type;
+ if(has([255,216,255])) type="jpg";
+ else if(has([137,80,78,71,13,10,26,10])) type="png";
+ else if(text.startsWith("RIFF") && has([87,69,66,80],8)) type="webp";
+ else throw new Error("invalid");
+ const url=URL.createObjectURL(new Blob([file],{type:mimes[type]}));
+ const image=new Image();
+ try{
+  image.src=url; await image.decode();
+  if(!image.naturalWidth||image.naturalWidth*image.naturalHeight>16000000) throw new Error("broken");
+  return {file,type,image};
+ } finally{URL.revokeObjectURL(url);}
 }
-
-async function detectFormat(file) {
-  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
-  const matches = (signature, offset = 0) => signature.every((byte, i) => header[offset + i] === byte);
-  if (matches([0xff, 0xd8, 0xff])) return "image/jpeg";
-  if (matches([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return "image/png";
-  if (matches([0x52, 0x49, 0x46, 0x46]) && matches([0x57, 0x45, 0x42, 0x50], 8)) return "image/webp";
-  throw new Error("این فایل یک تصویر JPEG، PNG یا WebP نیست.");
+async function add(incoming){
+ if(busy||!incoming.length)return;
+ problems=[]; resetResults(); more=false;
+ if(files.length+incoming.length>8||files.concat(incoming.map(file=>({file}))).reduce((sum,item)=>sum+item.file.size,0)>48*1024*1024){
+  currentStatus="tooMany";render();return;
+ }
+ busy=true;currentStatus="reading";render();
+ for(const file of incoming){
+  try{ files.push(await inspect(file)); }
+  catch(error){problems.push({name:file.name,key:error.message==="invalid"?"invalid":"broken"});}
+ }
+ busy=false;currentStatus="";render();
 }
-
-function encodeCanvas(canvas, mime, compressionQuality) {
-  return new Promise((resolve, reject) => {
-    canvas.toBlob((blob) => {
-      if (blob?.type === mime) resolve(blob);
-      else reject(new Error("این مرورگر نتوانست فایل را با فرمت انتخاب‌شده بسازد."));
-    }, mime, compressionQuality);
-  });
+function pageIndexes(value,count){
+ if(!value.trim())return Array.from({length:count},(_,index)=>index);
+ const indexes=new Set();
+ for(const part of value.split(",")){
+  const match=/^\s*(\d+)(?:\s*-\s*(\d+))?\s*$/.exec(part);
+  if(!match)throw new Error("range");
+  const min=Number(match[1]),max=Number(match[2]||match[1]);
+  if(min<1||max<min||max>count)throw new Error("range");
+  for(let page=min;page<=max;page++)indexes.add(page-1);
+ }
+ return [...indexes];
 }
-
-async function createSample() {
-  const canvas = document.createElement("canvas");
-  canvas.width = 1280;
-  canvas.height = 800;
-  const ctx = canvas.getContext("2d");
-  const sky = ctx.createLinearGradient(0, 0, 0, 800);
-  sky.addColorStop(0, "#173e4b");
-  sky.addColorStop(.68, "#69aaa1");
-  sky.addColorStop(1, "#b3cfb3");
-  ctx.fillStyle = sky;
-  ctx.fillRect(0, 0, 1280, 800);
-  ctx.fillStyle = "#f5d69c";
-  ctx.beginPath();
-  ctx.arc(905, 255, 88, 0, Math.PI * 2);
-  ctx.fill();
-
-  for (const [color, ridge] of [
-    ["#4d857c", [[0, 550], [245, 330], [470, 560], [680, 360], [890, 555], [1280, 340]]],
-    ["#28695d", [[0, 660], [325, 455], [510, 610], [800, 452], [1080, 620], [1280, 500]]],
-    ["#194b45", [[0, 758], [195, 604], [455, 718], [725, 598], [1000, 704], [1280, 560]]],
-  ]) {
-    ctx.fillStyle = color;
-    ctx.beginPath();
-    ctx.moveTo(0, 800);
-    for (const [x, y] of ridge) ctx.lineTo(x, y);
-    ctx.lineTo(1280, 800);
-    ctx.fill();
-  }
-
-  const blob = await encodeCanvas(canvas, "image/png");
-  return new File([blob], "sample-landscape.png", { type: blob.type });
+function newResult(blob,name){
+ results.push({url:URL.createObjectURL(blob),name});
 }
-
-async function loadInput(getFile) {
-  if (busy) return;
-  setBusy(true);
-  clearInput();
-  showStatus(status, "در حال خواندن تصویر…");
-  let url;
-  try {
-    const file = await getFile();
-    if (file.size > maxImageBytes) throw new Error("حجم تصویر از حد ۱۲ مِبی‌بایت بیشتر است.");
-    const mime = await detectFormat(file);
-    url = URL.createObjectURL(new Blob([file], { type: mime }));
-    const image = new Image();
-    image.src = url;
-    try {
-      await image.decode();
-    } catch {
-      throw new Error("خواندن تصویر ممکن نشد. یک فایل سالم را امتحان کن.");
+function stem(file){return file.name.replace(/\.[^.]+$/,"")||"file";}
+async function processFiles(action){
+ if(busy)return;
+ resetResults();problems=[];busy=true;currentStatus="working";render();
+ try{
+  if(action==="merge"||action==="extract"){
+   const output=await PDFLib.PDFDocument.create();
+   for(const {doc} of files.filter(item=>item.type==="pdf")){
+    const indexes=action==="extract"?pageIndexes($("range").value,doc.getPageCount()):doc.getPageIndices();
+    for(const page of await output.copyPages(doc,indexes)){
+     page.node.delete(PDFLib.PDFName.of("AA"));
+     page.node.delete(PDFLib.PDFName.of("Annots"));
+     output.addPage(page);
     }
-    const { naturalWidth: width, naturalHeight: height } = image;
-    if (!width || !height || width * height > maxPixels) {
-      throw new Error("ابعاد تصویر بیشتر از ظرفیت این نمونه است. حد تصویر ۱۶ مگاپیکسل است.");
-    }
-    input = { file, image, url, width, height };
-    byId("input-preview").src = url;
-    byId("input-name").textContent = file.name;
-    byId("input-meta").textContent = describeImage(mime, width, height, file.size);
-    byId("input-info").hidden = false;
-    showStatus(status, "تصویر آمادهٔ تبدیل است.");
-  } catch (error) {
-    if (url) URL.revokeObjectURL(url);
-    showStatus(status, error.message, true);
-  } finally {
-    setBusy(false);
+   }
+   newResult(new Blob([await output.save()],{type:"application/pdf"}),action==="merge"?"hameyar-merged.pdf":"hameyar-pages.pdf");
+  }else{
+   for(const {file,image} of files.filter(item=>item.type!=="pdf")){
+    const canvas=document.createElement("canvas");
+    canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+    try{
+     const ctx=canvas.getContext("2d");
+     if(action==="jpg"){ctx.fillStyle="#f8f8ef";ctx.fillRect(0,0,canvas.width,canvas.height);}
+     ctx.drawImage(image,0,0);
+     if(action==="imagePdf"){
+      const doc=await PDFLib.PDFDocument.create();
+      const picture=await doc.embedPng(await (await encode(canvas,"image/png")).arrayBuffer());
+      const size=picture.scale(Math.min(1,1440/Math.max(picture.width,picture.height)));
+      doc.addPage([size.width,size.height]).drawImage(picture,{x:0,y:0,...size});
+      newResult(new Blob([await doc.save()],{type:"application/pdf"}),stem(file)+"-hameyar.pdf");
+     }else newResult(await encode(canvas,mimes[action]),stem(file)+"-hameyar."+action);
+    }finally{canvas.width=0;canvas.height=0;}
+   }
   }
+  currentStatus="ready";
+ }catch(error){resetResults();currentStatus=["range","format"].includes(error.message)?error.message:"failed";}
+ finally{busy=false;render();}
 }
-
-async function convertImage(event) {
-  event.preventDefault();
-  if (busy || !input) return;
-  const mime = format.value;
-  const maxSide = Number(limit.value);
-  const compressionQuality = Number(quality.value) / 100;
-  setBusy(true);
-  clearResult();
-  showStatus(status, "در حال تبدیل تصویر…");
-
-  const canvas = document.createElement("canvas");
-  try {
-    const ratio = maxSide ? Math.min(1, maxSide / Math.max(input.width, input.height)) : 1;
-    canvas.width = Math.max(1, Math.round(input.width * ratio));
-    canvas.height = Math.max(1, Math.round(input.height * ratio));
-    const ctx = canvas.getContext("2d");
-    if (mime === "image/jpeg") {
-      ctx.fillStyle = "#fff";
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-    }
-    ctx.drawImage(input.image, 0, 0, canvas.width, canvas.height);
-    const blob = await encodeCanvas(canvas, mime, compressionQuality);
-    outputUrl = URL.createObjectURL(blob);
-    const stem = input.file.name.replace(/\.[^.]+$/, "") || "image";
-    const name = `${stem}-hameyar.${formats[mime].extension}`;
-
-    byId("output-preview").src = outputUrl;
-    byId("output-name").textContent = name;
-    byId("output-meta").textContent = describeImage(mime, canvas.width, canvas.height, blob.size);
-    download.href = outputUrl;
-    download.download = name;
-    byId("result").hidden = false;
-    showStatus(status, "خروجی آماده است.");
-  } catch (error) {
-    clearResult();
-    showStatus(status, error.message, true);
-  } finally {
-    canvas.width = 0;
-    canvas.height = 0;
-    setBusy(false);
-  }
+$("theme").onclick=()=>{theme=theme==="dark"?"light":"dark";preference("hameyar-theme",theme);render();};
+document.querySelectorAll("[data-lang]").forEach(el=>el.onclick=()=>{
+ lang=el.dataset.lang;preference("hameyar-language",lang);$("language").open=false;render();
+});
+document.querySelectorAll("[data-category]").forEach(el=>el.onclick=()=>{
+ category=category===el.dataset.category?"":el.dataset.category;render();
+});
+$("choose").onclick=()=>$("files").click();
+$("files").onchange=event=>{const incoming=[...event.target.files];event.target.value="";add(incoming);};
+document.addEventListener("dragover",event=>{
+ if(!event.dataTransfer.types.includes("Files"))return;
+ event.preventDefault();
+ $("drop").toggleAttribute("data-active",$("drop").contains(event.target));
+});
+document.addEventListener("drop",event=>{
+ if(!event.dataTransfer.types.includes("Files"))return;
+ event.preventDefault();$("drop").removeAttribute("data-active");
+ if($("drop").contains(event.target))add([...event.dataTransfer.files]);
+});
+$("drop").addEventListener("dragleave",event=>{if(!$("drop").contains(event.relatedTarget))$("drop").removeAttribute("data-active");});
+let sdkReady=false;
+function ready(){
+ if(!sdkReady&&window.Eitaa?.WebApp?.initData){sdkReady=true;window.Eitaa.WebApp.ready();}
 }
-
-function syncDiagnostics() {
-  const restoreFocus = diagnostics.open && diagnostics.contains(document.activeElement);
-  diagnostics.open = history.state?.hameyarDiagnostics === true;
-  if (restoreFocus && !diagnostics.open) diagnosticsSummary.focus();
-  const backButton = nativeApp?.BackButton;
-  if (!backButton) return;
-  if (diagnostics.open) backButton.show();
-  else backButton.hide();
-}
-
-function closeDiagnostics() {
-  if (history.state?.hameyarDiagnostics) history.back();
-}
-
-diagnosticsSummary.addEventListener("click", (event) => {
-  event.preventDefault();
-  if (diagnostics.open) {
-    closeDiagnostics();
-    return;
-  }
-  history.pushState({ ...history.state, hameyarDiagnostics: true }, "");
-  syncDiagnostics();
-});
-window.addEventListener("popstate", syncDiagnostics);
-syncDiagnostics();
-
-function detectEitaa(sdkState) {
-  const app = window.Eitaa?.WebApp;
-  const hasLaunchData = Boolean(app?.initData);
-  byId("sdk-state").textContent = app ? "بارگذاری شد" : sdkState;
-  byId("sdk-version").textContent = app ? `${app.version} / ${app.platform}` : "—";
-  byId("sdk-launch").textContent = hasLaunchData ? "موجود، بدون اعتبارسنجی در این نمونه" : "دریافت نشد";
-  byId("environment").textContent = hasLaunchData ? "دادهٔ ورود برنامک موجود است" : "حالت مرورگر";
-  if (!hasLaunchData) return;
-
-  if (nativeApp !== app) {
-    nativeApp = app;
-    app.BackButton?.onClick(closeDiagnostics);
-    syncDiagnostics();
-    app.ready?.();
-  }
-  if (location.protocol !== "https:") {
-    showStatus(nativeStatus, "آزمون دانلود برنامک به آدرس HTTPS نیاز دارد.");
-    return;
-  }
-  if (typeof app.downloadFile !== "function" || !app.isVersionAtLeast?.("1.4")) {
-    showStatus(nativeStatus, "آزمون دانلود به کیت توسعهٔ نسخهٔ ۱٫۴ یا بالاتر نیاز دارد.");
-    return;
-  }
-  nativeButton.disabled = nativePending;
-}
-
-nativeButton.addEventListener("click", () => {
-  nativePending = true;
-  nativeButton.disabled = true;
-  showStatus(nativeStatus, "درخواست فرستاده شد. اگر پنجره باز نشد، این مورد را در نتیجهٔ آزمون ثبت کن.");
-  try {
-    const url = new URL("download-probe.png", location.href).href;
-    nativeApp.downloadFile({ url, file_name: "hameyar-download-test.png" }, (accepted) => {
-      showStatus(nativeStatus, accepted ? "برنامک شروع دانلود را گزارش کرد. فایل را روی دستگاه باز کن." : "دانلود لغو شد.");
-      nativePending = false;
-      nativeButton.disabled = false;
-    });
-  } catch {
-    showStatus(nativeStatus, "پنجرهٔ دانلود باز نشد.", true);
-    nativePending = false;
-    nativeButton.disabled = false;
-  }
-});
-
-fileInput.addEventListener("change", () => {
-  const file = fileInput.files[0];
-  fileInput.value = "";
-  if (file) loadInput(() => file);
-});
-sampleButton.addEventListener("click", () => loadInput(createSample));
-clearButton.addEventListener("click", () => {
-  clearInput();
-  showStatus(status, "");
-  fileInput.focus();
-});
-byId("settings").addEventListener("submit", convertImage);
-byId("settings").addEventListener("input", () => {
-  const hadResult = Boolean(outputUrl);
-  byId("quality-field").hidden = format.value === "image/png";
-  byId("quality-label").textContent = `${number.format(quality.value)}٪`;
-  clearResult();
-  if (hadResult) showStatus(status, "برای اعمال تنظیمات دوباره تبدیل کن.");
-});
-
-sdkScript.addEventListener("load", () => detectEitaa("رابط SDK پیدا نشد"), { once: true });
-sdkScript.addEventListener("error", () => detectEitaa("بارگذاری نشد"), { once: true });
-detectEitaa("در حال بررسی");
-window.addEventListener("load", () => {
-  if (!window.Eitaa?.WebApp && byId("sdk-state").textContent === "در حال بررسی") {
-    detectEitaa("در دسترس نیست");
-  }
-}, { once: true });
+$("sdk").addEventListener("load",ready,{once:true});
+ready();
+render();
+encode(document.createElement("canvas"),"image/webp").then(()=>{supported.add("webp");render();},()=>{});
