@@ -15,17 +15,22 @@ const settings={fixed:false,splitMode:"pages",pages:5,mb:5,pageMode:"range",form
 Object.assign(dictionary.fa,{completed:"تبدیل‌شده‌ها",selectFile:"انتخاب",restore:"تبدیل دوباره",split:"تقسیم PDF",raster:"PDF به تصویر",fixed:"اندازهٔ ثابت A4",from:"از صفحه",to:"تا صفحه",skip:"حذف صفحهٔ اول",total:"تعداد صفحه",up:"بالا",down:"پایین",splitMode:"روش تقسیم",count:"تعداد صفحات هر تکه",maxSize:"حداکثر حجم هر تکه (مگابایت)",rangeMode:"بازهٔ پیوسته",individual:"انتخاب تکی صفحات",selectMode:"روش انتخاب صفحه",formatLabel:"فرمت خروجی",run:"انجام عملیات",zip:"دانلود ZIP",pageTooBig:"یک صفحه به‌تنهایی به سقف حجم انتخابی می‌رسد یا از آن بیشتر است. سقف را افزایش بده.",outputLimit:"تعداد خروجی‌ها باید حداکثر ۶۰ باشد. بازه را کوچک‌تر یا اندازهٔ هر تکه را بزرگ‌تر کن.",pageLimit:"ادغام حداکثر ۳۰۰ صفحه را می‌پذیرد.",fileMode:"برای PDF به تصویر، صفحه را از نشانی آنلاین باز کن.",clearResults:"پاک کردن خروجی‌ها",memory:"حجم خروجی‌های این نشست به ۹۶ مگابایت می‌رسد. ابتدا خروجی‌های قبلی را ذخیره و پاک کن.",toolHint:"فایل‌ها را در باکس اصلی انتخاب کن."});
 Object.assign(dictionary.en,{completed:"Converted files",selectFile:"Select",restore:"Convert again",split:"Split PDF",raster:"PDF to images",fixed:"Fixed A4 size",from:"From page",to:"To page",skip:"Exclude first page",total:"Page count",up:"Up",down:"Down",splitMode:"Split by",count:"Pages per part",maxSize:"Maximum part size (MB)",rangeMode:"Continuous range",individual:"Individual pages",selectMode:"Page selection",formatLabel:"Output format",run:"Run tool",zip:"Download ZIP",pageTooBig:"One page alone meets or exceeds the requested limit. Increase the limit.",outputLimit:"Up to 60 outputs are allowed. Shorten the page range or increase the part size.",pageLimit:"Up to 300 pages can be merged.",fileMode:"Open the hosted page to convert PDFs to images.",clearResults:"Clear outputs",memory:"The session output limit is 96 MB. Save and clear earlier outputs first.",toolHint:"Choose files using the main file picker."});
 const t = key => dictionary[lang][key];
+Object.assign(dictionary.fa,imageCopy.fa);
+Object.assign(dictionary.en,imageCopy.en);
+Object.assign(dictionary.fa,{rowActions:"عملیات",inQueue:"در صف تبدیل"});
+Object.assign(dictionary.en,{rowActions:"Actions",inQueue:"In conversion queue"});
 Object.assign(dictionary.fa,{number:"ردیف",preview:"پیش‌نمایش",fileName:"فایل",size:"حجم",
  limits:"PDF، JPEG، PNG و WebP · حداکثر ۸ فایل و ۴۸ مگابایت",tooMany:"حداکثر ۸ فایل با مجموع ۴۸ مگابایت انتخاب کن."});
 Object.assign(dictionary.en,{number:"No.",preview:"Preview",fileName:"File",size:"Size",
  limits:"PDF, JPEG, PNG and WebP · Up to 8 files and 48 MB",tooMany:"Choose up to 8 files totaling 48 MB."});
 const MB = 1000000;
 const number = value => new Intl.NumberFormat(lang==="fa"?"fa-IR":"en",{maximumFractionDigits:1}).format(value);
-function fileSize(bytes){
+function sizeParts(bytes){
  const units=lang==="fa"?["بایت","کیلوبایت","مگابایت","گیگابایت"]:["B","KB","MB","GB"];
  const order=Math.min(3,Math.floor(Math.log10(Math.max(1,bytes))/3));
- return number(bytes/1000**order)+" "+units[order];
+ return [number(bytes/1000**order),units[order]];
 }
+function fileSize(bytes){return sizeParts(bytes).join(" ");}
 let pdfRenderer;
 async function pdfThumbnail(file){
  if(location.protocol==="file:") return null;
@@ -42,23 +47,37 @@ async function pdfThumbnail(file){
   return canvas.toDataURL("image/png");
  }finally{await loading.destroy();}
 }
-function imageThumbnail(image){
+function imageThumbnail(image,edge=96){
  const canvas=document.createElement("canvas");
- const scale=Math.min(1,96/Math.max(image.naturalWidth,image.naturalHeight));
+ const scale=Math.min(1,edge/Math.max(image.naturalWidth,image.naturalHeight));
  canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
  canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
  canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
  return canvas.toDataURL("image/png");
 }
 const mimes = {jpg:"image/jpeg",png:"image/png",webp:"image/webp"};
-const encode = (canvas,mime) => new Promise((resolve,reject)=>{
- canvas.toBlob(blob => blob?.type===mime ? resolve(blob) : reject(new Error("format")),mime,.85);
+const encode = (canvas,mime,quality=.85) => new Promise((resolve,reject)=>{
+ canvas.toBlob(blob => blob?.type===mime ? resolve(blob) : reject(new Error("format")),mime,quality);
 });
 const supported = new Set(["jpg","png"]);
 function button(label,action){
  const el=document.createElement("button");
  el.type="button"; el.textContent=t(label); el.disabled=busy; el.onclick=action; return el;
 }
+function rowAction(key,item,action){
+ const paths={up:"m5 12 7-7 7 7 M12 5v14",down:"m5 12 7 7 7-7 M12 19V5",
+  remove:"M4 7h16 M9 7V4h6v3 M6 7l1 13h10l1-13 M10 10v7 M14 10v7"};
+ const el=button(key,action);
+ el.className="row-action action-"+key;
+ el.title=t(key);el.setAttribute("aria-label",t(key)+" "+item.file.name);
+ const ns="http://www.w3.org/2000/svg";
+ const icon=document.createElementNS(ns,"svg"),path=document.createElementNS(ns,"path");
+ icon.setAttribute("viewBox","0 0 24 24");
+ icon.setAttribute("aria-hidden","true");
+ path.setAttribute("d",paths[key]);icon.append(path);
+ el.replaceChildren(icon);return el;
+}
+const reduceMotion=matchMedia("(prefers-reduced-motion: reduce)");
 function invalidateArchive(){
  if(archiveUrl)URL.revokeObjectURL(archiveUrl.url);
  archiveUrl="";
@@ -106,7 +125,17 @@ function previewNode(item){
 function moveFile(index,direction){
  const target=index+direction;
  if(target<0||target>=files.length)return;
+ const positions=[...$("file-rows").rows].map(row=>row.getBoundingClientRect().top);
  [files[index],files[target]]=[files[target],files[index]];render();
+ const rows=$("file-rows").rows;
+ const action=direction===-1?".action-up":".action-down";
+ (rows[target].querySelector(action+":enabled")||rows[target].querySelector(".row-action:enabled"))?.focus({preventScroll:true});
+ if(reduceMotion.matches)return;
+ for(const [from,to] of [[index,target],[target,index]]){
+  const offset=positions[from]-rows[to].getBoundingClientRect().top;
+  rows[to].animate([{transform:"translateY("+offset+"px)"},{transform:"translateY(0)"}],
+   {duration:290,easing:"cubic-bezier(.22,.8,.25,1)"});
+ }
 }
 function fileRow(item,index){
  const row=document.createElement("tr"), name=document.createElement("bdi"), type=document.createElement("small");
@@ -116,7 +145,7 @@ function fileRow(item,index){
  row.insertCell().append(toggle,document.createTextNode(number(index+1)));
  row.insertCell().append(previewNode(item));
  name.textContent=item.file.name;
- type.textContent=formatName(item.type)+(item.doc?" · "+t("total")+" "+number(item.doc.getPageCount()):"");
+ type.textContent=formatName(item.type)+(item.doc?" · "+t("total")+" "+number(item.doc.getPageCount()):" · "+dimensionsText(imageDimensions(item)));
  const details=row.insertCell();details.append(name,type);
  if(tool==="merge"&&item.doc){
   const controls=document.createElement("div");controls.className="row-fields";
@@ -125,17 +154,20 @@ function fileRow(item,index){
    labelControl("to",numeric(1,count,item.mergeTo,v=>item.mergeTo=v)),check("skip",item.skipFirst,v=>item.skipFirst=v));
   details.append(controls);
  }
- row.insertCell().textContent=fileSize(item.file.size);
+ const volume=row.insertCell();
+ const [value,unit]=sizeParts(item.file.size);
+ const amount=document.createElement("bdi");amount.textContent=value;
+ volume.className="file-volume";volume.append(amount,document.createTextNode(" "+unit));
  const actions=row.insertCell();
  if(tool==="merge"||tool==="imagePdf"){
-  const up=button("up",()=>moveFile(index,-1)),down=button("down",()=>moveFile(index,1));
+  const up=rowAction("up",item,()=>moveFile(index,-1)),down=rowAction("down",item,()=>moveFile(index,1));
   up.disabled=busy||index===0;down.disabled=busy||index===files.length-1;actions.append(up,down);
  }
- const remove=button("remove",()=>{files.splice(index,1);currentStatus="";render();});
- remove.setAttribute("aria-label",t("remove")+" "+item.file.name);actions.append(remove);
+ actions.append(rowAction("remove",item,()=>{files.splice(index,1);currentStatus="";render();}));
  return row;
 }
 function toolSettings(panel){
+ if(imageSettings[tool])photoControls(panel,tool);
  if(tool==="merge"||tool==="imagePdf")panel.append(check("fixed",settings.fixed,v=>settings.fixed=v));
  if(tool==="split"){
   panel.append(dropdown("splitMode",[["pages","count"],["size","maxSize"]],settings.splitMode,v=>{settings.splitMode=v;render();}));
@@ -155,27 +187,42 @@ function toolSettings(panel){
 }
 function drawer(){
  const menu=$("tool-menu"), parent=menu.parentNode;
- if(category && parent.firstElementChild!==menu){
-  parent.prepend(menu);menu.animate([{opacity:.4,transform:"translateY(12px)"},{opacity:1,transform:"none"}],{duration:matchMedia("(prefers-reduced-motion: reduce)").matches?0:230});
- }else if(!category&&menu!==parent.lastElementChild)parent.append(menu);
+ const footer=$("tool-footer");
+ const moveUp=category&&parent.firstElementChild!==menu;
+ const moveDown=!category&&menu.nextElementSibling!==footer;
+ const previousTop=moveUp||moveDown?menu.getBoundingClientRect().top:0;
+ if(moveUp)parent.prepend(menu);
+ if(moveDown)parent.insertBefore(menu,footer);
  const panel=$("category-panel");
  panel.hidden=!category;panel.replaceChildren();
+ footer.hidden=!tool;footer.replaceChildren();
+ if((moveUp||moveDown)&&!reduceMotion.matches){
+  const distance=previousTop-menu.getBoundingClientRect().top;
+  const offset=Math.max(-88,Math.min(88,distance));
+  menu.animate([{opacity:.77,transform:"translateY("+offset+"px)"},{opacity:1,transform:"translateY(0)"}],
+   {duration:340,easing:"cubic-bezier(.22,.8,.25,1)"});
+ }
  if(!category)return;
  const controls=document.createElement("div");controls.className="actions";
- for(const key of category==="pdf"?["merge","split","raster","imagePdf"]:["jpg","png",...(supported.has("webp")?["webp"]:[]),"imagePdf"]){
-  if(mimes[key]&&!eligible(key).length)continue;
-  const trigger=button(key,()=>{tool=tool===key?"":key;render();});
+ const photosSelected=selected().some(item=>item.image);
+ for(const key of category==="pdf"?["merge","split","raster","imagePdf"]:[...supported,...imageActions,"imagePdf"]){
+  if(mimes[key]&&photosSelected&&!eligible(key).length)continue;
+  const trigger=button(key,()=>{
+   tool=tool===key?"":key;render();
+   panel.querySelector('[data-tool="'+key+'"]')?.focus({preventScroll:true});
+  });
+  trigger.dataset.tool=key;
   trigger.setAttribute("aria-expanded",String(tool===key));controls.append(trigger);
-  if(tool===key){
-   const options=document.createElement("div");options.className="tool-settings";
-   toolSettings(options);
-   const run=button("run",()=>processFiles(tool));run.className="primary";
-   run.disabled=busy||!eligible(tool).length||(tool==="merge"&&eligible(tool).length<2);
-   if(run.disabled&&!busy){const hint=document.createElement("small");hint.textContent=t("toolHint");options.append(hint);}
-   options.append(run);controls.append(options);
-  }
  }
  panel.append(controls);
+ if(!tool)return;
+ const options=document.createElement("div");options.className="tool-settings";
+ toolSettings(options);
+ if(options.childElementCount)panel.append(options);
+ const run=button(busy?"working":"run",()=>processFiles(tool));run.className="primary tool-run";
+ run.disabled=busy||!eligible(tool).length||(tool==="merge"&&eligible(tool).length<2);
+ if(run.disabled&&!busy){const hint=document.createElement("small");hint.textContent=t("toolHint");footer.append(hint);}
+ footer.append(run);
 }
 function downloadLink(url,name,label){
  const link=document.createElement("a");link.href=url;link.download=name;link.textContent=label;return link;
@@ -191,9 +238,15 @@ function renderResults(){
   const section=document.createElement("div");section.className="result-group";
   for(const entry of group){
    const row=document.createElement("div"),details=document.createElement("div"),name=document.createElement("bdi"),conversion=document.createElement("small");
-   row.className="result-row";name.textContent=entry.file.name;conversion.textContent=entry.label+" · "+fileSize(entry.file.size);
+   row.className="result-row";name.textContent=entry.file.name;
+   conversion.textContent=entry.photo
+    ? entry.label+" · "+dimensionsText(entry.photo.before)+" → "+dimensionsText(entry.photo.after)+" · "+fileSize(entry.photo.bytes)+" → "+fileSize(entry.file.size)
+    : entry.label+" · "+fileSize(entry.file.size);
    details.append(name,conversion);
-   row.append(details,downloadLink(entry.url,entry.file.name,t("save")),button("restore",()=>restore(entry)));
+   const queued=files.some(item=>item.file===entry.file);
+   const reuse=button(queued?"inQueue":"restore",()=>restore(entry));
+   reuse.disabled=busy||queued;
+   row.append(details,downloadLink(entry.url,entry.file.name,t("save")),reuse);
    section.append(row);
   }
   if(group.length>1){
@@ -221,13 +274,11 @@ async function makeZip(id,group){
  if(archiveUrl?.batch===id)$("ready-zip")?.click();
 }
 async function restore(entry){
- if(busy)return;
- if(await add([entry.file])){
-  results=results.filter(item=>item!==entry);
-  URL.revokeObjectURL(entry.url);invalidateArchive();render();
- }
+ if(busy||files.some(item=>item.file===entry.file))return;
+ await add([entry.file]);
 }
 function render(){
+ if(activeCrop&&!files.includes(activeCrop))activeCrop=null;
  document.documentElement.lang=lang;
  document.documentElement.dir=lang==="fa"?"rtl":"ltr";
  document.documentElement.dataset.theme=theme;
@@ -242,10 +293,12 @@ function render(){
  $("status").toggleAttribute("data-error",problems.length>0 || ["tooMany","failed","range","format","outputLimit"].includes(currentStatus));
  $("file-rows").replaceChildren(...files.map(fileRow));
  const choices=["jpg","png"].filter(key=>eligible(key).length);
- const extra=[...(supported.has("webp")&&eligible("webp").length?["webp"]:[]),...(eligible("imagePdf").length?["imagePdf"]:[])];
+ const extra=[...(supported.has("webp")&&eligible("webp").length?["webp"]:[]),
+  ...(eligible("imagePdf").length?[...imageActions,"imagePdf"]:[])];
  const options=choices.concat(more?extra:[]).map(key=>{
   const control=button(key,()=>{
    if(key==="imagePdf"){category="pdf";tool=key;render();window.scrollTo(0,0);}
+   else if(imageActions.includes(key)){category="image";tool=key;render();window.scrollTo(0,0);}
    else processFiles(key);
   });
   if(extra.includes(key))control.classList.add("extra-action");return control;
@@ -279,6 +332,7 @@ async function inspect(file){
  else if(has([137,80,78,71,13,10,26,10])) type="png";
  else if(text.startsWith("RIFF") && has([87,69,66,80],8)) type="webp";
  else throw new Error("invalid");
+ await inspectAnimation(file,type);
  const url=URL.createObjectURL(new Blob([file],{type:mimes[type]}));
  const image=new Image();
  try{
@@ -297,7 +351,7 @@ async function add(incoming){
  busy=true;currentStatus="reading";render();
  for(const file of incoming){
   try{ files.push(await inspect(file)); }
-  catch(error){problems.push({name:file.name,key:error.message==="invalid"?"invalid":"broken"});}
+  catch(error){problems.push({name:file.name,key:["invalid","animatedImage"].includes(error.message)?error.message:"broken"});}
  }
  busy=false;currentStatus="";render();return files.length>before;
 }
@@ -318,9 +372,9 @@ function addOutputs(items,outputs,id){
  const storage=results.reduce((total,result)=>total+result.file.size,0);
  if(results.length+outputs.length>120)throw Error("outputLimit");
  if(storage+outputs.reduce((total,out)=>total+out.blob.size,0)>96*MB)throw Error("memory");
- for(const {blob,name,label} of outputs){
+ for(const {blob,name,label,photo} of outputs){
   const file=new File([blob],name,{type:blob.type});
-  results.push({file,url:URL.createObjectURL(file),label,batch:id});
+  results.push({file,url:URL.createObjectURL(file),label,photo,batch:id});
  }
  files=files.filter(item=>!items.includes(item));
  invalidateArchive();
@@ -357,14 +411,11 @@ async function buildOutputs(action,items){
    blob,name:name+"-page-"+(indexes[i]+1)+"."+settings.format,label:"PDF → "+formatName(settings.format)
   }));
  }
- const canvas=document.createElement("canvas");
- canvas.width=item.image.naturalWidth;canvas.height=item.image.naturalHeight;
- try{
-  const ctx=canvas.getContext("2d");
-  if(action==="jpg"){ctx.fillStyle="#f8f8ef";ctx.fillRect(0,0,canvas.width,canvas.height);}
-  ctx.drawImage(item.image,0,0);
-  return [{blob:await encode(canvas,mimes[action]),name:name+"-hameyar."+action,label:formatName(item.type)+" → "+formatName(action)}];
- }finally{canvas.width=canvas.height=0;}
+ const {blob,size,format}=await buildPhoto(action,item);
+ return [{blob,name:name+"-"+(mimes[action]?"hameyar":action)+"."+format,
+  label:formatName(item.type)+" → "+formatName(format),
+  photo:{before:imageDimensions(item),after:size,bytes:item.file.size}
+ }];
 }
 async function processFiles(action){
  if(busy)return;
