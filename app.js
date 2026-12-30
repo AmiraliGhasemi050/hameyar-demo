@@ -11,6 +11,41 @@ let lang = preference("hameyar-language")==="en"?"en":"fa";
 let theme = preference("hameyar-theme") || (matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light");
 let files = [], results = [], problems = [], currentStatus = "", category = "", more = false, busy = false;
 const t = key => dictionary[lang][key];
+Object.assign(dictionary.fa,{number:"ردیف",preview:"پیش‌نمایش",fileName:"فایل",size:"حجم",
+ limits:"PDF، JPEG، PNG و WebP · حداکثر ۸ فایل و ۴۸ مگابایت",tooMany:"حداکثر ۸ فایل با مجموع ۴۸ مگابایت انتخاب کن."});
+Object.assign(dictionary.en,{number:"No.",preview:"Preview",fileName:"File",size:"Size",
+ limits:"PDF, JPEG, PNG and WebP · Up to 8 files and 48 MB",tooMany:"Choose up to 8 files totaling 48 MB."});
+const MB = 1000000;
+const number = value => new Intl.NumberFormat(lang==="fa"?"fa-IR":"en",{maximumFractionDigits:1}).format(value);
+function fileSize(bytes){
+ const units=lang==="fa"?["بایت","کیلوبایت","مگابایت","گیگابایت"]:["B","KB","MB","GB"];
+ const order=Math.min(3,Math.floor(Math.log10(Math.max(1,bytes))/3));
+ return number(bytes/1000**order)+" "+units[order];
+}
+let pdfRenderer;
+async function pdfThumbnail(file){
+ if(location.protocol==="file:") return null;
+ const engine=await (pdfRenderer ??= import("./pdf-preview.mjs"));
+ engine.GlobalWorkerOptions.workerSrc=new URL("./pdf-preview.worker.mjs",location.href).href;
+ const loading=engine.getDocument({data:await file.arrayBuffer(),isEvalSupported:false,useSystemFonts:true,useWasm:false,maxImageSize:8000000});
+ try{
+  const document=await loading.promise, page=await document.getPage(1);
+  const base=page.getViewport({scale:1});
+  const viewport=page.getViewport({scale:Math.min(96/base.width,96/base.height)});
+  const canvas=window.document.createElement("canvas");
+  canvas.width=Math.max(1,Math.ceil(viewport.width));canvas.height=Math.max(1,Math.ceil(viewport.height));
+  await page.render({canvasContext:canvas.getContext("2d"),viewport}).promise;
+  return canvas.toDataURL("image/png");
+ }finally{await loading.destroy();}
+}
+function imageThumbnail(image){
+ const canvas=document.createElement("canvas");
+ const scale=Math.min(1,96/Math.max(image.naturalWidth,image.naturalHeight));
+ canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));
+ canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+ canvas.getContext("2d").drawImage(image,0,0,canvas.width,canvas.height);
+ return canvas.toDataURL("image/png");
+}
 const mimes = {jpg:"image/jpeg",png:"image/png",webp:"image/webp"};
 const encode = (canvas,mime) => new Promise((resolve,reject)=>{
  canvas.toBlob(blob => blob?.type===mime ? resolve(blob) : reject(new Error("format")),mime,.85);
@@ -29,7 +64,6 @@ function render(){
  document.documentElement.dir=lang==="fa"?"rtl":"ltr";
  document.documentElement.dataset.theme=theme;
  $("brand").textContent=lang==="fa"?"همه‌یار":"HameYar";
- $("theme").textContent=theme==="dark"?"☀":"☾";
  $("theme").setAttribute("aria-label",t("theme"));
  $("language").querySelector("summary").setAttribute("aria-label",t("language"));
  document.querySelectorAll("[data-text]").forEach(el=>{el.textContent=t(el.dataset.text);});
@@ -38,19 +72,34 @@ function render(){
  $("selection").setAttribute("aria-busy",String(busy));
  $("status").textContent=[currentStatus?t(currentStatus):"",...problems.map(({name,key})=>name+" — "+t(key))].filter(Boolean).join("\n");
  $("status").toggleAttribute("data-error",problems.length>0 || ["tooMany","failed","range","format"].includes(currentStatus));
- $("list").replaceChildren(...files.map((item,index)=>{
-  const li=document.createElement("li"), name=document.createElement("bdi"), type=document.createElement("small");
-  name.textContent=item.file.name; type.textContent=item.type.toUpperCase();
-  li.append(name,type,button("remove",()=>{files.splice(index,1);resetResults();currentStatus="";render();}));return li;
+ $("file-rows").replaceChildren(...files.map((item,index)=>{
+  const row=document.createElement("tr"), name=document.createElement("bdi"), type=document.createElement("small");
+  row.insertCell().textContent=number(index+1);
+  const preview=row.insertCell();
+  if(item.thumbnail){
+   const img=document.createElement("img");img.src=item.thumbnail;img.alt="";img.className="thumbnail";preview.append(img);
+  }else{
+   const badge=document.createElement("span");badge.className="file-mark mark-pdf";badge.textContent="PDF";preview.append(badge);
+  }
+  name.textContent=item.file.name; type.textContent=item.type==="jpg"?"JPEG":item.type.toUpperCase();
+  row.insertCell().append(name,type);row.insertCell().textContent=fileSize(item.file.size);
+  const remove=button("remove",()=>{files.splice(index,1);resetResults();currentStatus="";render();});
+  remove.setAttribute("aria-label",t("remove")+" "+item.file.name);
+  row.insertCell().append(remove);return row;
  }));
  const pdfCount=files.filter(item=>item.type==="pdf").length;
  const image=files.length>pdfCount;
  const choices=[...(pdfCount>1?["merge"]:[]),...(pdfCount?["extract"]:[]),...(image?["jpg","png"]:[])];
  const extra=image?[...(supported.has("webp")?["webp"]:[]),"imagePdf"]:[];
  $("range-box").hidden=!pdfCount;
- const controls=choices.concat(more?extra:[]).map(key=>button(key,()=>processFiles(key)));
+ const controls=choices.concat(more?extra:[]).map(key=>{
+  const action=button(key,()=>processFiles(key));
+  if(extra.includes(key))action.classList.add("extra-action");
+  return action;
+ });
  if(extra.length){
   const toggle=button(more?"less":"more",()=>{more=!more;render();$("suggestions").lastElementChild?.focus();});
+  toggle.className="more-toggle";
   toggle.setAttribute("aria-expanded",String(more));controls.push(toggle);
  }
  if(files.length&&!choices.length){const p=document.createElement("p");p.textContent=t("noOperations");controls.push(p);}
@@ -68,14 +117,16 @@ function render(){
 }
 async function inspect(file){
  if(!file.size) throw new Error("invalid");
- if(file.size>24*1024*1024) throw new Error("broken");
+ if(file.size>24*MB) throw new Error("broken");
  const bytes=new Uint8Array(await file.slice(0,1024).arrayBuffer());
  const has=(signature,offset=0)=>signature.every((value,i)=>bytes[offset+i]===value);
  const text=new TextDecoder().decode(bytes);
  if(/^%PDF-[12]\.\d/.test(text)){
   const doc=await PDFLib.PDFDocument.load(await file.arrayBuffer());
   if(!doc.getPageCount()||doc.getPageCount()>300) throw new Error("broken");
-  return {file,type:"pdf",doc};
+  const item={file,type:"pdf",doc};
+  pdfThumbnail(file).then(thumbnail=>{item.thumbnail=thumbnail;if(thumbnail&&files.includes(item))render();}).catch(()=>{});
+  return item;
  }
  let type;
  if(has([255,216,255])) type="jpg";
@@ -87,13 +138,13 @@ async function inspect(file){
  try{
   image.src=url; await image.decode();
   if(!image.naturalWidth||image.naturalWidth*image.naturalHeight>16000000) throw new Error("broken");
-  return {file,type,image};
+  return {file,type,image,thumbnail:imageThumbnail(image)};
  } finally{URL.revokeObjectURL(url);}
 }
 async function add(incoming){
  if(busy||!incoming.length)return;
  problems=[]; resetResults(); more=false;
- if(files.length+incoming.length>8||files.concat(incoming.map(file=>({file}))).reduce((sum,item)=>sum+item.file.size,0)>48*1024*1024){
+ if(files.length+incoming.length>8||files.concat(incoming.map(file=>({file}))).reduce((sum,item)=>sum+item.file.size,0)>48*MB){
   currentStatus="tooMany";render();return;
  }
  busy=true;currentStatus="reading";render();
