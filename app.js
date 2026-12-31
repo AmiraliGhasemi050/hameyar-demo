@@ -323,12 +323,13 @@ function toolSettings(panel){
 }
 function drawer(){
  const menu=$("tool-menu"), parent=menu.parentNode;
+ const actionSlot=$("tool-action");
  const footer=$("tool-footer");
  const moveUp=category&&parent.firstElementChild!==menu;
- const moveDown=!category&&menu.nextElementSibling!==footer;
+ const moveDown=!category&&menu.nextElementSibling!==actionSlot;
  const previousTop=moveUp||moveDown?menu.getBoundingClientRect().top:0;
  if(moveUp)parent.prepend(menu);
- if(moveDown)parent.insertBefore(menu,footer);
+ if(moveDown)parent.insertBefore(menu,actionSlot);
  const panel=$("category-panel");
  panel.hidden=!category;panel.replaceChildren();
  footer.hidden=!tool;footer.replaceChildren();
@@ -399,7 +400,8 @@ function renameResult(entry,trigger){
   entry.name=name;
   invalidateArchive();currentStatus="nameSaved";
   render();
-  $("results").querySelectorAll("[data-rename]")[results.indexOf(entry)]?.focus({preventScroll:true});
+  const row=$("results").querySelector('[data-result-index="'+results.indexOf(entry)+'"]');
+  row?.querySelector("[data-rename]")?.focus({preventScroll:true});
  };
  if(typeof dialog.showModal!=="function"){
   const value=window.prompt(t("outputName")+" "+extension,editedStem);
@@ -425,17 +427,23 @@ function renameResult(entry,trigger){
  };
  trigger.focus({preventScroll:true});dialog.showModal();input.focus({preventScroll:true});
 }
+function queueNumber(index){
+ const label=document.createElement("span");
+ label.className="queue-number";
+ label.textContent=number(index);
+ return label;
+}
 function renderCompleted(){
  $("completed").hidden=!completedFiles.length;
  const list=$("completed-list"), actions=$("completed-actions");
  list.replaceChildren();actions.replaceChildren();
  if(!completedFiles.length)return;
- for(const entry of completedFiles){
+ for(const [index,entry] of completedFiles.entries()){
   const row=document.createElement("li"), details=document.createElement("div");
   const name=document.createElement("bdi"), summary=document.createElement("small");
   row.className="finished-row";name.textContent=entry.name;
   summary.textContent=t(entry.action)+" · "+fileSize(entry.file.size);
-  details.append(name,summary);row.append(details,requeueButton(entry));list.append(row);
+  details.append(name,summary);row.append(queueNumber(index+1),details,requeueButton(entry));list.append(row);
  }
  const clear=button("clearCompleted",event=>confirmRemoval(event.currentTarget,{
   title:"clearCompletedTitle",detail:"clearCompletedDetail",label:"clearCompleted",commit:clearCompleted
@@ -449,11 +457,12 @@ function renderResults(){
   if(!map.has(r.batch))map.set(r.batch,[]);
   map.get(r.batch).push(r);return map;
  },new Map());
- for(const [id,group] of groups){
+ let resultNumber=results.length;
+ for(const [id,group] of [...groups].reverse()){
   const section=document.createElement("div");section.className="result-group";
-  for(const entry of group){
+  for(const entry of group.slice().reverse()){
    const row=document.createElement("div"),details=document.createElement("div"),name=document.createElement("bdi"),conversion=document.createElement("small");
-   row.className="result-row";name.textContent=entry.name;
+   row.className="result-row";row.dataset.resultIndex=resultNumber-1;name.textContent=entry.name;
    conversion.textContent=entry.photo
     ? entry.label+" · "+dimensionsText(entry.photo.before)+" → "+dimensionsText(entry.photo.after)+" · "+fileSize(entry.photo.bytes)+" → "+fileSize(entry.file.size)
     : entry.label+" · "+fileSize(entry.file.size);
@@ -462,8 +471,9 @@ function renderResults(){
    rename.dataset.rename="";rename.setAttribute("aria-haspopup","dialog");
    const actions=document.createElement("div");actions.className="result-actions";
    actions.append(downloadLink(entry.url,entry.name,"save"),rename,requeueButton(entry));
-   row.append(details,actions);
+   row.append(queueNumber(resultNumber),details,actions);
    section.append(row);
+   resultNumber--;
   }
   if(group.length>1){
    if(archiveUrl&&archiveUrl.batch===id){
@@ -712,4 +722,8 @@ function ready(){
 $("sdk").addEventListener("load",ready,{once:true});
 ready();
 render();
+const toolFooter=$("tool-footer");
+new ResizeObserver(()=>{
+ document.documentElement.style.setProperty("--tool-footer-height",toolFooter.offsetHeight+"px");
+}).observe(toolFooter);
 encode(document.createElement("canvas"),"image/webp").then(()=>{supported.add("webp");render();},()=>{});
