@@ -9,8 +9,45 @@ const imageSettings = {
  jpg:{quality:85,matte:"#f4f2ee"},png:{},webp:{quality:85}
 };
 
+function imageSignature(bytes,text){
+ const has=(signature,offset=0)=>signature.every((value,index)=>bytes[offset+index]===value);
+ if(has([255,216,255]))return "jpg";
+ if(has([137,80,78,71,13,10,26,10]))return "png";
+ if(text.startsWith("RIFF")&&has([87,69,66,80],8))return "webp";
+ if(text.startsWith("GIF87a")||text.startsWith("GIF89a"))return "gif";
+ if(text.startsWith("BM"))return "bmp";
+ if(has([73,73,42,0])||has([77,77,0,42]))return "tiff";
+ if(bytes.length<16||String.fromCharCode(...bytes.slice(4,8))!=="ftyp")return "";
+ const size=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength).getUint32(0);
+ const brands=[String.fromCharCode(...bytes.slice(8,12))];
+ for(let offset=16;offset+4<=Math.min(size,bytes.length);offset+=4){
+  brands.push(String.fromCharCode(...bytes.slice(offset,offset+4)));
+ }
+ if(brands[0]==="avis")throw Error("animatedImage");
+ if(brands.includes("avif"))return "avif";
+ if(brands.some(brand=>["heic","heix","hevc","hevx","mif1","msf1"].includes(brand)))return "heic";
+ return "";
+}
+
+async function decodeQueueImage(file,type){
+ const extraTypes={gif:"image/gif",bmp:"image/bmp",avif:"image/avif",heic:"image/heic",tiff:"image/tiff"};
+ const blob=new Blob([file],{type:mimes[type]||extraTypes[type]});
+ if(type==="gif"){
+  try{return await createImageBitmap(blob);}
+  catch{throw Error("imageDecode");}
+ }
+ const url=URL.createObjectURL(blob);
+ try{
+  const image=new Image();
+  image.src=url;
+  await image.decode();
+  return image;
+ }catch{throw Error("imageDecode");}
+ finally{URL.revokeObjectURL(url);}
+}
+
 async function inspectAnimation(file,type){
- if(type==="jpg")return;
+ if(type!=="png"&&type!=="webp")return;
  const view=new DataView(await file.arrayBuffer());
  const png=type==="png";
  for(let offset=png?8:12;offset+8<=view.byteLength;){
@@ -25,7 +62,8 @@ async function inspectAnimation(file,type){
  }
 }
 
-function imageDimensions(item){return [item.image.naturalWidth,item.image.naturalHeight];}
+function decodedImageDimensions(image){return [image.naturalWidth??image.width,image.naturalHeight??image.height];}
+function imageDimensions(item){return decodedImageDimensions(item.image);}
 function dimensionsText([width,height]){return number(width)+" × "+number(height)+" "+t("pixels");}
 function imageBound(value,min,max){return Math.max(min,Math.min(max,Math.round(value)));}
 function imageInteger(value,min,max){

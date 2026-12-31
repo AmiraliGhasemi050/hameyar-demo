@@ -190,7 +190,13 @@ function mediaControls(panel,action,run,footer){
  privacy.className="media-privacy";privacy.textContent=t("onDevice");panel.append(privacy);
  if(action==="audioConvert"||action==="extractAudio"){
   const formats=action==="audioConvert"?["mp3","m4a","wav"]:["mp3","m4a"];
-  panel.append(dropdown("formatLabel",formats.map(key=>[key,formatName(key)]),options.format,value=>{options.format=value;render();}));
+  const formatField=dropdown("formatLabel",formats.map(key=>[key,formatName(key)]),options.format,value=>{
+   options.format=value;
+   render();
+   $("category-panel").querySelector("select[data-media-format]")?.focus({preventScroll:true});
+  });
+  formatField.querySelector("select").dataset.mediaFormat="";
+  panel.append(formatField);
   if(options.format!=="wav"){
    panel.append(dropdown("mediaBitrate",["64","128","192"].map(value=>[value,number(Number(value))]),options.bitrate,value=>{options.bitrate=value;update();}));
   }

@@ -28,7 +28,8 @@ async function fitPdfPage(output, source) {
 
 async function appendImage(output,image,fixed) {
  const canvas=document.createElement("canvas");
- canvas.width=image.naturalWidth;canvas.height=image.naturalHeight;
+ const [width,height]=decodedImageDimensions(image);
+ canvas.width=width;canvas.height=height;
  try{
   canvas.getContext("2d").drawImage(image,0,0);
   const picture=await output.embedPng(await (await encode(canvas,"image/png")).arrayBuffer());
@@ -40,17 +41,19 @@ async function appendImage(output,image,fixed) {
 }
 
 async function combineFiles(items,fixed) {
+ const sections=items.map(item=>({
+  item,
+  indexes:item.doc?pageIndexes(item.mergeFrom+"-"+item.mergeTo,item.doc.getPageCount()).filter(i=>!item.skipFirst||i!==0):[]
+ }));
+ const pages=sections.reduce((total,{item,indexes})=>total+(item.image?1:indexes.length),0);
+ if(pages>300)throw Error("pageLimit");
+ if(!pages)throw Error("range");
  const output=await PDFLib.PDFDocument.create();
- let pages=0;
- for(const item of items){
-  if(item.image){await appendImage(output,item.image,fixed);pages++;continue;}
-  const indexes=pageIndexes(item.mergeFrom+"-"+item.mergeTo,item.doc.getPageCount()).filter(i=>!item.skipFirst||i!==0);
-  pages+=indexes.length;
-  if(pages>300)throw Error("pageLimit");
+ for(const {item,indexes} of sections){
+  if(item.image){await appendImage(output,item.image,fixed);continue;}
   if(fixed){for(const i of indexes)await fitPdfPage(output,item.doc.getPage(i));}
   else if(indexes.length)await copyPdfPages(output,item.doc,indexes);
  }
- if(!pages)throw Error("range");
  return new Blob([await output.save()],{type:pdfMime});
 }
 

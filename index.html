@@ -14,21 +14,22 @@
 <script defer src="app.js"></script>
 </head>
 <body>
+<a class="skip-link" href="#main-content" data-text="skipToContent">رفتن به محتوای اصلی</a>
 <header><div class="bar">
 <button class="icon" id="theme" type="button" aria-label="تغییر تم"><span class="theme-mark" aria-hidden="true"></span></button>
 <strong id="brand">همه‌یار</strong>
 <details id="language"><summary class="icon" aria-label="زبان"><span class="globe-mark" aria-hidden="true"></span></summary><div class="menu"><button type="button" data-lang="fa">فارسی</button><button type="button" data-lang="en">English</button></div></details>
 </div></header>
-<main>
+<main id="main-content" tabindex="-1">
 <section id="drop" aria-labelledby="drop-title">
 <div class="upload-mark" aria-hidden="true">↑</div>
 <h1 id="drop-title" data-text="drop">فایل‌ها را اینجا رها کن</h1>
-<p data-text="limits">PDF، JPEG، PNG و WebP · حداکثر ۸ فایل و ۴۸ مگابایت</p>
+<p data-text="limits">PDF، تصویر، صوت و ویدئو · حداکثر ۱۶ فایل، مجموعاً ۴۸ مگابایت</p>
 <button type="button" id="choose" class="primary" data-text="choose">انتخاب فایل</button>
 <input type="file" id="files" multiple hidden>
 <p class="privacy" data-text="privacy">فایل‌ها روی همین دستگاه پردازش می‌شوند.</p>
 </section>
-<p id="status" role="status" aria-live="polite"></p>
+<p id="status" role="status" aria-live="polite" tabindex="-1"></p>
 <button id="media-check-stop" class="media-stop" type="button" hidden data-text="mediaStop">توقف تبدیل</button>
 <section id="selection" hidden>
 <h2 data-text="selected">فایل‌های انتخاب‌شده</h2>
@@ -39,7 +40,7 @@
 <section id="tool-menu" aria-labelledby="tools-title">
 <h2 id="tools-title" data-text="tools">ابزارهای فایل</h2>
 <div class="categories">
-<button type="button" class="category pdf" data-category="pdf"><span class="file-mark mark-pdf" aria-hidden="true">PDF</span><span><strong data-text="pdfTools">ابزارهای PDF</strong><small data-text="pdfDesc">ادغام و استخراج صفحات</small></span><span class="chevron" aria-hidden="true">‹</span></button>
+<button type="button" class="category pdf" data-category="pdf"><span class="file-mark mark-pdf" aria-hidden="true">PDF</span><span><strong data-text="pdfTools">ابزارهای PDF</strong><small data-text="pdfDesc">ساخت، ادغام و تبدیل صفحات</small></span><span class="chevron" aria-hidden="true">‹</span></button>
 <button type="button" class="category images" data-category="image"><span class="file-mark mark-image" aria-hidden="true"><i></i></span><span><strong data-text="images">تبدیل تصویر</strong><small data-text="imageDesc">JPEG، PNG، WebP و PDF</small></span><span class="chevron" aria-hidden="true">‹</span></button>
 <button type="button" class="category" data-category="audio"><span class="file-mark mark-audio" aria-hidden="true">AUD</span><span><strong data-text="audioTools">ابزارهای صوت</strong><small data-text="audioDesc">تبدیل و برش MP3، M4A و WAV</small></span><span class="chevron" aria-hidden="true">‹</span></button>
 <button type="button" class="category" data-category="video"><span class="file-mark mark-video" aria-hidden="true">VID</span><span><strong data-text="videoTools">ابزارهای ویدئو</strong><small data-text="videoDesc">استخراج صدا، فشرده‌سازی و MP4</small></span><span class="chevron" aria-hidden="true">‹</span></button>
